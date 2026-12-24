@@ -79,6 +79,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:network"))
     implementation(project(":core:engine"))
+    implementation(project(":engine:rust"))
     implementation(project(":feature:home"))
     implementation(project(":feature:workout"))
     implementation(project(":feature:billing"))
