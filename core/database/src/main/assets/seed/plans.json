@@ -1,0 +1,2114 @@
+[
+  {
+    "id": 1,
+    "slug": "beginner-fat-loss",
+    "name": "新手全身燃脂",
+    "goal": "减脂",
+    "location": "居家无器械",
+    "difficulty": "新手",
+    "duration_weeks": 4,
+    "sessions_per_week": 3,
+    "estimated_minutes": 35,
+    "target_audience": "零基础、希望在家减脂的上班族与新手",
+    "required_tier": "FREE",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 全身燃脂激活",
+        "exercises": [
+          {
+            "exercise_id": 1,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 4,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 19,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 39,
+            "sets": 4,
+            "reps": 30,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 下肢与核心",
+        "exercises": [
+          {
+            "exercise_id": 7,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 31,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 10,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 15,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 全身循环巩固",
+        "exercises": [
+          {
+            "exercise_id": 37,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 16,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 19,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 21,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 39,
+            "sets": 4,
+            "reps": 30,
+            "rest_seconds": 45
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "slug": "bodyweight-muscle",
+    "name": "新手徒手增肌入门",
+    "goal": "增肌",
+    "location": "居家无器械",
+    "difficulty": "新手",
+    "duration_weeks": 4,
+    "sessions_per_week": 3,
+    "estimated_minutes": 40,
+    "target_audience": "无器械条件、想打好增肌基础的初学者",
+    "required_tier": "FREE",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 推与胸肩基础",
+        "exercises": [
+          {
+            "exercise_id": 4,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 16,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 5,
+            "sets": 3,
+            "reps": 8,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 12,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 3,
+            "sets": 3,
+            "reps": 40,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 拉与背臂基础",
+        "exercises": [
+          {
+            "exercise_id": 14,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 20,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 6,
+            "sets": 3,
+            "reps": 8,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 26,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 下肢与核心力量",
+        "exercises": [
+          {
+            "exercise_id": 1,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 7,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 19,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 13,
+            "sets": 3,
+            "reps": 8,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "slug": "office-stretch",
+    "name": "办公室肩颈拉伸",
+    "goal": "拉伸",
+    "location": "居家无器械",
+    "difficulty": "新手",
+    "duration_weeks": 2,
+    "sessions_per_week": 4,
+    "estimated_minutes": 20,
+    "target_audience": "久坐伏案、肩颈紧张需要放松的办公人群",
+    "required_tier": "FREE",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 肩颈舒缓放松",
+        "exercises": [
+          {
+            "exercise_id": 17,
+            "sets": 3,
+            "reps": 20,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 20,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 18,
+            "sets": 3,
+            "reps": 20,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 肩背舒展激活",
+        "exercises": [
+          {
+            "exercise_id": 20,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 17,
+            "sets": 3,
+            "reps": 20,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          },
+          {
+            "exercise_id": 18,
+            "sets": 3,
+            "reps": 20,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 9,
+            "sets": 3,
+            "reps": 25,
+            "rest_seconds": 40
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "slug": "home-core-wakeup",
+    "name": "居家核心唤醒",
+    "goal": "塑形",
+    "location": "居家无器械",
+    "difficulty": "新手",
+    "duration_weeks": 2,
+    "sessions_per_week": 4,
+    "estimated_minutes": 25,
+    "target_audience": "核心力量薄弱、想改善体态与腰腹线条的人群",
+    "required_tier": "FREE",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 核心唤醒基础",
+        "exercises": [
+          {
+            "exercise_id": 3,
+            "sets": 3,
+            "reps": 40,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 15,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 19,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 深层稳定进阶",
+        "exercises": [
+          {
+            "exercise_id": 21,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 9,
+            "sets": 3,
+            "reps": 25,
+            "rest_seconds": 40
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          },
+          {
+            "exercise_id": 39,
+            "sets": 4,
+            "reps": 30,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 3,
+            "sets": 3,
+            "reps": 40,
+            "rest_seconds": 45
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "slug": "push-pull-legs",
+    "name": "三分化推拉腿",
+    "goal": "增肌",
+    "location": "健身房",
+    "difficulty": "进阶",
+    "duration_weeks": 8,
+    "sessions_per_week": 3,
+    "estimated_minutes": 60,
+    "target_audience": "有器械基础、追求系统化增肌的进阶训练者",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 推（胸肩三头）",
+        "exercises": [
+          {
+            "exercise_id": 52,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 58,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 47,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 64,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 54,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 拉（背二头）",
+        "exercises": [
+          {
+            "exercise_id": 66,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 56,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 62,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 48,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 60,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 腿（下肢整体）",
+        "exercises": [
+          {
+            "exercise_id": 75,
+            "sets": 4,
+            "reps": 6,
+            "rest_seconds": 120
+          },
+          {
+            "exercise_id": 77,
+            "sets": 4,
+            "reps": 5,
+            "rest_seconds": 120
+          },
+          {
+            "exercise_id": 79,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 80,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 76,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "slug": "five-split-muscle",
+    "name": "五分化增肌",
+    "goal": "增肌",
+    "location": "健身房",
+    "difficulty": "进阶",
+    "duration_weeks": 8,
+    "sessions_per_week": 5,
+    "estimated_minutes": 65,
+    "target_audience": "每周可训练 5 次、希望单部位强化增肌的进阶者",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 胸部厚度与宽度",
+        "exercises": [
+          {
+            "exercise_id": 52,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 58,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 64,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 68,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 46,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 背部宽度与厚度",
+        "exercises": [
+          {
+            "exercise_id": 66,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 56,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 62,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 73,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 70,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 肩部立体塑造",
+        "exercises": [
+          {
+            "exercise_id": 47,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 59,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 53,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 41,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 35,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 4,
+        "title": "Day 4 · 腿部力量围度",
+        "exercises": [
+          {
+            "exercise_id": 75,
+            "sets": 4,
+            "reps": 6,
+            "rest_seconds": 120
+          },
+          {
+            "exercise_id": 79,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 80,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 65,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 71,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 5,
+        "title": "Day 5 · 手臂精准强化",
+        "exercises": [
+          {
+            "exercise_id": 48,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 60,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 54,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 42,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 24,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "slug": "dumbbell-full-body",
+    "name": "哑铃全身循环",
+    "goal": "增肌",
+    "location": "居家哑铃",
+    "difficulty": "新手",
+    "duration_weeks": 6,
+    "sessions_per_week": 4,
+    "estimated_minutes": 40,
+    "target_audience": "家中有哑铃、希望高效全身增肌塑形的新手",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 哑铃推胸与核心",
+        "exercises": [
+          {
+            "exercise_id": 28,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 34,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 23,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 24,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 哑铃下肢与划船",
+        "exercises": [
+          {
+            "exercise_id": 61,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 65,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 32,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 38,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 15,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 上肢推拉循环",
+        "exercises": [
+          {
+            "exercise_id": 40,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 32,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 29,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 30,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          }
+        ]
+      },
+      {
+        "day_index": 4,
+        "title": "Day 4 · 臀腿与肩部循环",
+        "exercises": [
+          {
+            "exercise_id": 61,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 72,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 23,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 35,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 21,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "slug": "low-impact-hiit",
+    "name": "减脂 HIIT 低冲击版",
+    "goal": "减脂",
+    "location": "居家无器械",
+    "difficulty": "新手",
+    "duration_weeks": 4,
+    "sessions_per_week": 4,
+    "estimated_minutes": 30,
+    "target_audience": "大体重基数或膝踝敏感、需要低冲击燃脂的人群",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 低冲击全身热身燃脂",
+        "exercises": [
+          {
+            "exercise_id": 39,
+            "sets": 4,
+            "reps": 30,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 1,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 10,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 19,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 稳态下肢与核心",
+        "exercises": [
+          {
+            "exercise_id": 49,
+            "sets": 3,
+            "reps": 30,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 31,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 16,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 21,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 低冲击心肺循环",
+        "exercises": [
+          {
+            "exercise_id": 39,
+            "sets": 4,
+            "reps": 30,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 37,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 19,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 3,
+            "sets": 3,
+            "reps": 40,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "slug": "posture-round-shoulder",
+    "name": "体态改善圆肩驼背专项",
+    "goal": "塑形",
+    "location": "健身房",
+    "difficulty": "新手",
+    "duration_weeks": 8,
+    "sessions_per_week": 3,
+    "estimated_minutes": 45,
+    "target_audience": "长期伏案导致圆肩驼背、头前伸的体态矫正人群",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 上背激活与肩袖稳定",
+        "exercises": [
+          {
+            "exercise_id": 62,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 53,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 73,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 20,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 17,
+            "sets": 3,
+            "reps": 20,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 后束强化与肩胛控制",
+        "exercises": [
+          {
+            "exercise_id": 44,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 32,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 41,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 18,
+            "sets": 3,
+            "reps": 20,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 拉力平衡与姿态巩固",
+        "exercises": [
+          {
+            "exercise_id": 56,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 53,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 23,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          },
+          {
+            "exercise_id": 9,
+            "sets": 3,
+            "reps": 25,
+            "rest_seconds": 40
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "slug": "glute-leg-sculpt",
+    "name": "翘臀腿精雕",
+    "goal": "塑形",
+    "location": "居家哑铃",
+    "difficulty": "进阶",
+    "duration_weeks": 6,
+    "sessions_per_week": 4,
+    "estimated_minutes": 45,
+    "target_audience": "希望重点提升臀线、紧致腿部线条的训练者",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 臀部主导激活",
+        "exercises": [
+          {
+            "exercise_id": 72,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 65,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 69,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 19,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 腿后侧与单腿稳定",
+        "exercises": [
+          {
+            "exercise_id": 65,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 43,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 25,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 61,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 15,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 臀腿力量塑形",
+        "exercises": [
+          {
+            "exercise_id": 61,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 72,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 69,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 7,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "slug": "gym-machine-intro",
+    "name": "器械入门全身计划",
+    "goal": "增肌",
+    "location": "健身房",
+    "difficulty": "新手",
+    "duration_weeks": 6,
+    "sessions_per_week": 3,
+    "estimated_minutes": 50,
+    "target_audience": "首次进入健身房、希望用固定器械安全上手的新手",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 器械全身适应 A",
+        "exercises": [
+          {
+            "exercise_id": 64,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 73,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 59,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 79,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 54,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 器械全身适应 B",
+        "exercises": [
+          {
+            "exercise_id": 70,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 80,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 64,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 73,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 48,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 器械全身适应 C",
+        "exercises": [
+          {
+            "exercise_id": 64,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 59,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 79,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 70,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "slug": "upper-strength-breakthrough",
+    "name": "进阶上肢力量突破",
+    "goal": "增肌",
+    "location": "健身房",
+    "difficulty": "进阶",
+    "duration_weeks": 8,
+    "sessions_per_week": 4,
+    "estimated_minutes": 55,
+    "target_audience": "上肢力量遇到平台期、希望突破推拉力量的训练者",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 水平推力量日",
+        "exercises": [
+          {
+            "exercise_id": 52,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 64,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 47,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 54,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 3,
+            "sets": 3,
+            "reps": 40,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 水平拉力量日",
+        "exercises": [
+          {
+            "exercise_id": 66,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 56,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 62,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 48,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 60,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 垂直推与上斜",
+        "exercises": [
+          {
+            "exercise_id": 47,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 58,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 59,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 53,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 42,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 4,
+        "title": "Day 4 · 垂直拉与手臂",
+        "exercises": [
+          {
+            "exercise_id": 56,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 70,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 73,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 48,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 42,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "slug": "barbell-big-three",
+    "name": "专项进阶·杠铃三大项突破",
+    "goal": "增肌",
+    "location": "健身房",
+    "difficulty": "进阶",
+    "duration_weeks": 12,
+    "sessions_per_week": 4,
+    "estimated_minutes": 75,
+    "target_audience": "有一定训练年限、专注深蹲卧推硬拉力量突破者",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 深蹲强度日",
+        "exercises": [
+          {
+            "exercise_id": 75,
+            "sets": 4,
+            "reps": 6,
+            "rest_seconds": 120
+          },
+          {
+            "exercise_id": 55,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 79,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 3,
+            "sets": 3,
+            "reps": 40,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 卧推强度日",
+        "exercises": [
+          {
+            "exercise_id": 52,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 58,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 64,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 54,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 12,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 硬拉强度日",
+        "exercises": [
+          {
+            "exercise_id": 77,
+            "sets": 4,
+            "reps": 5,
+            "rest_seconds": 120
+          },
+          {
+            "exercise_id": 66,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 50,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 73,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 15,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 4,
+        "title": "Day 4 · 推举与弱项补强",
+        "exercises": [
+          {
+            "exercise_id": 47,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 48,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 62,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 80,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 9,
+            "sets": 3,
+            "reps": 25,
+            "rest_seconds": 40
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "slug": "shoulder-back-sculpt",
+    "name": "专项进阶·肩背体态精雕",
+    "goal": "塑形",
+    "location": "健身房",
+    "difficulty": "进阶",
+    "duration_weeks": 6,
+    "sessions_per_week": 3,
+    "estimated_minutes": 45,
+    "target_audience": "追求肩背分离度与挺拔体态的进阶塑形人群",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 肩后束与斜方中下束",
+        "exercises": [
+          {
+            "exercise_id": 53,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 44,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 41,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 62,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 29,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 背部宽度与厚度精雕",
+        "exercises": [
+          {
+            "exercise_id": 66,
+            "sets": 4,
+            "reps": 8,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 56,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 73,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 23,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 20,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 肩部中后束强化",
+        "exercises": [
+          {
+            "exercise_id": 59,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 53,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 41,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 44,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "slug": "core-mastery-advanced",
+    "name": "专项进阶·核心控制大师",
+    "goal": "塑形",
+    "location": "居家无器械",
+    "difficulty": "进阶",
+    "duration_weeks": 6,
+    "sessions_per_week": 4,
+    "estimated_minutes": 30,
+    "target_audience": "核心基础扎实、追求高阶核心控制力的训练者",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 抗伸展与抗屈曲",
+        "exercises": [
+          {
+            "exercise_id": 57,
+            "sets": 3,
+            "reps": 20,
+            "rest_seconds": 50
+          },
+          {
+            "exercise_id": 45,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 3,
+            "sets": 3,
+            "reps": 40,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          },
+          {
+            "exercise_id": 19,
+            "sets": 4,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 旋转与侧向稳定",
+        "exercises": [
+          {
+            "exercise_id": 51,
+            "sets": 3,
+            "reps": 20,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 9,
+            "sets": 3,
+            "reps": 25,
+            "rest_seconds": 40
+          },
+          {
+            "exercise_id": 39,
+            "sets": 4,
+            "reps": 30,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 27,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 15,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 高阶核心循环",
+        "exercises": [
+          {
+            "exercise_id": 67,
+            "sets": 3,
+            "reps": 8,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 57,
+            "sets": 3,
+            "reps": 20,
+            "rest_seconds": 50
+          },
+          {
+            "exercise_id": 45,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 21,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 16,
+    "slug": "bodyweight-advanced-muscle",
+    "name": "专项进阶·徒手极限增肌",
+    "goal": "增肌",
+    "location": "居家无器械",
+    "difficulty": "进阶",
+    "duration_weeks": 8,
+    "sessions_per_week": 4,
+    "estimated_minutes": 50,
+    "target_audience": "徒手训练老手、希望用高阶变式持续增肌者",
+    "required_tier": "PRO",
+    "days": [
+      {
+        "day_index": 1,
+        "title": "Day 1 · 高阶推力训练",
+        "exercises": [
+          {
+            "exercise_id": 22,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 11,
+            "sets": 3,
+            "reps": 5,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 4,
+            "sets": 4,
+            "reps": 12,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 6,
+            "sets": 3,
+            "reps": 8,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 3,
+            "sets": 3,
+            "reps": 40,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 2,
+        "title": "Day 2 · 高阶拉力训练",
+        "exercises": [
+          {
+            "exercise_id": 2,
+            "sets": 4,
+            "reps": 6,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 8,
+            "sets": 4,
+            "reps": 6,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 14,
+            "sets": 4,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 26,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          },
+          {
+            "exercise_id": 20,
+            "sets": 3,
+            "reps": 12,
+            "rest_seconds": 45
+          }
+        ]
+      },
+      {
+        "day_index": 3,
+        "title": "Day 3 · 单腿力量与稳定",
+        "exercises": [
+          {
+            "exercise_id": 13,
+            "sets": 3,
+            "reps": 8,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 43,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 7,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 37,
+            "sets": 3,
+            "reps": 15,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 33,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 40
+          }
+        ]
+      },
+      {
+        "day_index": 4,
+        "title": "Day 4 · 全身徒手极限循环",
+        "exercises": [
+          {
+            "exercise_id": 22,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 2,
+            "sets": 4,
+            "reps": 6,
+            "rest_seconds": 90
+          },
+          {
+            "exercise_id": 13,
+            "sets": 3,
+            "reps": 8,
+            "rest_seconds": 75
+          },
+          {
+            "exercise_id": 12,
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 60
+          },
+          {
+            "exercise_id": 39,
+            "sets": 4,
+            "reps": 30,
+            "rest_seconds": 45
+          }
+        ]
+      }
+    ]
+  }
+]

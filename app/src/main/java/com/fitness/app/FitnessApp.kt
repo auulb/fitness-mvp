@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -15,37 +15,68 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.fitness.feature.billing.ui.ProfileScreen
 import com.fitness.feature.enterprise.EnterpriseScreen
 import com.fitness.feature.home.HomeScreen
-import com.fitness.feature.workout.WorkoutScreen
+import com.fitness.feature.home.plan.PlanDetailScreen
+import com.fitness.feature.home.plan.PlanLibraryScreen
 import com.fitness.feature.workout.navigation.ExerciseLibraryNavHost
+import com.fitness.feature.workout.ui.session.WorkoutSessionScreen
+import com.fitness.feature.workout.ui.stats.StatsScreen
 
 object FitnessRoutes {
     const val HOME = "home"
     const val WORKOUT = "workout"
+    const val PLAN_LIBRARY = "plan_library"
     const val EXERCISE_LIBRARY = "exercise_library"
     const val PROFILE = "profile"
     const val ENTERPRISE = "enterprise"
+
+    const val PLAN_DETAIL = "plan_detail"
+    const val ARG_PLAN_ID = "planId"
+    const val PLAN_DETAIL_PATTERN = "$PLAN_DETAIL/{$ARG_PLAN_ID}"
+    fun planDetail(planId: Int): String = "$PLAN_DETAIL/$planId"
+
+    const val WORKOUT_SESSION = "workout_session"
+    const val ARG_DAY_INDEX = "dayIndex"
+    const val WORKOUT_SESSION_PATTERN = "$WORKOUT_SESSION/{$ARG_PLAN_ID}/{$ARG_DAY_INDEX}"
+    fun workoutSession(planId: Int, dayIndex: Int): String = "$WORKOUT_SESSION/$planId/$dayIndex"
+
+    const val STATS = "stats"
+    const val ARG_RECORD_ID = "recordId"
+    const val STATS_PATTERN = "$STATS?$ARG_RECORD_ID={$ARG_RECORD_ID}"
+    fun stats(recordId: Long? = null): String = if (recordId != null) "$STATS?$ARG_RECORD_ID=$recordId" else STATS
 }
 
 private data class BottomTab(
     val route: String,
     val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val icon: ImageVector,
 )
 
 private val bottomTabs = listOf(
     BottomTab(FitnessRoutes.HOME, "首页", Icons.Filled.Home),
-    BottomTab(FitnessRoutes.WORKOUT, "训练", Icons.Filled.FitnessCenter),
-    BottomTab(FitnessRoutes.EXERCISE_LIBRARY, "动作库", Icons.AutoMirrored.Filled.ViewList),
+    BottomTab(FitnessRoutes.PLAN_LIBRARY, "计划", Icons.Filled.DateRange),
+    BottomTab(FitnessRoutes.EXERCISE_LIBRARY, "动作", Icons.AutoMirrored.Filled.ViewList),
     BottomTab(FitnessRoutes.PROFILE, "我的", Icons.Filled.Person),
 )
+
+private fun NavHostController.switchBottomTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
 
 @Composable
 fun FitnessApp() {
@@ -53,6 +84,11 @@ fun FitnessApp() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = bottomTabs.any { it.route == currentRoute }
+
+    // T03 统一付费墙回调汇聚点：当前临时跳「我的」价格占位；T05 在此替换为 PaywallSheet 弹层即可全局生效
+    val onShowPaywall: () -> Unit = {
+        navController.navigate(FitnessRoutes.PROFILE) { launchSingleTop = true }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -62,15 +98,7 @@ fun FitnessApp() {
                     bottomTabs.forEach { tab ->
                         NavigationBarItem(
                             selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navController.switchBottomTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                             label = { Text(tab.label) },
                         )
@@ -89,28 +117,72 @@ fun FitnessApp() {
                     onNavigateToProfile = {
                         navController.navigate(FitnessRoutes.PROFILE) { launchSingleTop = true }
                     },
+                    onNavigateToPlanLibrary = { navController.switchBottomTab(FitnessRoutes.PLAN_LIBRARY) },
+                    onOpenPlan = { planId -> navController.navigate(FitnessRoutes.planDetail(planId)) },
+                    onStartWorkout = { planId, dayIndex ->
+                        navController.navigate(FitnessRoutes.workoutSession(planId, dayIndex))
+                    },
+                    onNavigateToStats = { navController.navigate(FitnessRoutes.stats()) },
                 )
             }
-            composable(FitnessRoutes.WORKOUT) {
-                WorkoutScreen(
-                    onNavigateToExerciseLibrary = {
-                        navController.navigate(FitnessRoutes.EXERCISE_LIBRARY) { launchSingleTop = true }
+            composable(FitnessRoutes.PLAN_LIBRARY) {
+                PlanLibraryScreen(
+                    onPlanClick = { planId -> navController.navigate(FitnessRoutes.planDetail(planId)) },
+                )
+            }
+            composable(
+                route = FitnessRoutes.PLAN_DETAIL_PATTERN,
+                arguments = listOf(navArgument(FitnessRoutes.ARG_PLAN_ID) { type = NavType.IntType }),
+            ) {
+                PlanDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onStartWorkout = { planId, dayIndex ->
+                        navController.navigate(FitnessRoutes.workoutSession(planId, dayIndex))
                     },
+                    onShowPaywall = onShowPaywall,
+                )
+            }
+            composable(
+                route = FitnessRoutes.WORKOUT_SESSION_PATTERN,
+                arguments = listOf(
+                    navArgument(FitnessRoutes.ARG_PLAN_ID) { type = NavType.IntType },
+                    navArgument(FitnessRoutes.ARG_DAY_INDEX) { type = NavType.IntType },
+                ),
+            ) {
+                WorkoutSessionScreen(
+                    onBack = { navController.popBackStack() },
+                    onShowPaywall = {
+                        // 锁定会话点付费墙后先退出会话页，避免从「我的」返回时停留在已锁定的跟练页
+                        navController.popBackStack()
+                        onShowPaywall()
+                    },
+                    onFinished = { recordId ->
+                        navController.navigate(FitnessRoutes.stats(recordId)) {
+                            popUpTo(FitnessRoutes.HOME)
+                        }
+                    },
+                )
+            }
+            composable(
+                route = FitnessRoutes.STATS_PATTERN,
+                arguments = listOf(
+                    navArgument(FitnessRoutes.ARG_RECORD_ID) {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    },
+                ),
+            ) {
+                StatsScreen(
+                    onShowPaywall = onShowPaywall,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(FitnessRoutes.EXERCISE_LIBRARY) {
-                ExerciseLibraryNavHost(
-                    // T02 预览占位：先跳「我的」查看价格卡片；T05 在此替换为 PaywallSheet 弹层
-                    onUpgradeClick = {
-                        navController.navigate(FitnessRoutes.PROFILE) { launchSingleTop = true }
-                    },
-                )
+                ExerciseLibraryNavHost(onUpgradeClick = onShowPaywall)
             }
             composable(FitnessRoutes.PROFILE) {
                 ProfileScreen(
-                    onEnterpriseClick = {
-                        navController.navigate(FitnessRoutes.ENTERPRISE)
-                    },
+                    onEnterpriseClick = { navController.navigate(FitnessRoutes.ENTERPRISE) },
                 )
             }
             composable(FitnessRoutes.ENTERPRISE) {

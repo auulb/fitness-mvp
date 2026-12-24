@@ -21,7 +21,19 @@ class ExerciseSeedCallback(
 
     override fun onCreate(db: SupportSQLiteDatabase) {
         super.onCreate(db)
-        seedInto(db)
+        seedIfEmpty(db)
+    }
+
+    override fun onOpen(db: SupportSQLiteDatabase) {
+        super.onOpen(db)
+        seedIfEmpty(db)
+    }
+
+    private fun seedIfEmpty(db: SupportSQLiteDatabase) {
+        val count = db.query("SELECT COUNT(*) FROM exercises").use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+        }
+        if (count == 0L) seedInto(db)
     }
 
     private fun seedInto(db: SupportSQLiteDatabase) {
