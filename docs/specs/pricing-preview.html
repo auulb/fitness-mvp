@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>健身 App MVP — 三档定价与企业咨询预览</title>
+<style>
+  :root {
+    --bg: #0d0f12;
+    --card: #161a21;
+    --card-2: #1d232e;
+    --border: #2a3342;
+    --accent: #c8f542;
+    --accent-dim: rgba(200, 245, 66, 0.13);
+    --pro: #c8f542;
+    --max: #ff9f43;
+    --text: #f4f6f9;
+    --muted: #98a3b3;
+    --danger: #ff6b6b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: radial-gradient(circle at 50% 0%, #1b232e 0%, #0a0c10 60%);
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 12px 40px;
+  }
+  .toolbar {
+    display: flex; gap: 8px; margin-bottom: 20px; background: #161a21;
+    padding: 6px; border-radius: 999px; border: 1px solid var(--border);
+  }
+  .toolbar button {
+    border: none; background: transparent; color: var(--muted); font-size: 14px;
+    padding: 8px 18px; border-radius: 999px; cursor: pointer; font-weight: 600;
+  }
+  .toolbar button.active { background: var(--accent); color: #111; }
+
+  .phone {
+    width: 390px; max-width: 100%; height: 844px; max-height: calc(100vh - 110px);
+    background: var(--bg); border-radius: 38px; border: 8px solid #242a35;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.6); overflow: hidden; position: relative;
+    display: flex; flex-direction: column;
+  }
+  .statusbar {
+    height: 40px; display: flex; justify-content: space-between; align-items: center;
+    padding: 0 24px; font-size: 12px; font-weight: 600; color: #cfd6e0; flex-shrink: 0;
+  }
+  .screen { flex: 1; overflow-y: auto; padding: 4px 20px 140px; scrollbar-width: none; }
+  .screen::-webkit-scrollbar { display: none; }
+
+  /* Paywall */
+  .close-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .close-btn { width: 28px; height: 28px; border-radius: 50%; background: var(--card-2); color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: 16px; border: none; cursor: pointer; }
+  .badge-soft { font-size: 11px; color: var(--accent); background: var(--accent-dim); padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+  h1.pay-title { font-size: 25px; font-weight: 800; line-height: 1.25; letter-spacing: 0.5px; }
+  .pay-sub { font-size: 13px; color: var(--muted); margin-top: 6px; margin-bottom: 18px; }
+
+  .tier-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .tier-tab {
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 16px;
+    padding: 12px 8px; text-align: center; cursor: pointer; transition: all 0.15s; position: relative;
+  }
+  .tier-tab.active { border-color: var(--accent); background: var(--accent-dim); }
+  .tier-tab.active.max-tier { border-color: var(--max); background: rgba(255,159,67,0.12); }
+  .tier-tab .t-name { font-size: 16px; font-weight: 800; }
+  .tier-tab .t-tag { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .tier-tab.active .t-tag { color: var(--accent); }
+  .tier-tab.active.max-tier .t-tag { color: var(--max); }
+
+  .cycle-row { display: flex; gap: 10px; margin-bottom: 16px; }
+  .cycle-card {
+    flex: 1; border: 1.5px solid var(--border); background: var(--card); border-radius: 14px;
+    padding: 12px; cursor: pointer; position: relative;
+  }
+  .cycle-card.active { border-color: var(--accent); background: var(--card-2); }
+  .cycle-card.disabled { opacity: 0.42; cursor: not-allowed; }
+  .cycle-top { display: flex; justify-content: space-between; align-items: center; }
+  .cycle-label { font-size: 13px; font-weight: 600; color: #d5dce6; }
+  .save-pill { font-size: 10px; color: #111; background: var(--accent); padding: 2px 6px; border-radius: 6px; font-weight: 700; }
+  .price-line { margin-top: 8px; display: flex; align-items: baseline; gap: 2px; }
+  .price-cny { font-size: 14px; font-weight: 700; }
+  .price-num { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
+  .price-origin { font-size: 12px; color: var(--muted); text-decoration: line-through; margin-left: 6px; }
+
+  .perks-box { background: var(--card); border-radius: 18px; padding: 14px 16px; border: 1px solid var(--border); }
+  .perks-head { font-size: 12px; color: var(--muted); margin-bottom: 10px; font-weight: 600; }
+  .perk { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; padding: 5px 0; line-height: 1.4; color: #e7ecf3; }
+  .perk .check { color: var(--accent); font-weight: 800; flex-shrink: 0; }
+  .perk.dim { color: #6b7686; }
+  .perk.dim .check { color: #4a5363; }
+
+  .bottom-bar {
+    position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, #0d0f12 82%, rgba(13,15,18,0));
+    padding: 14px 20px 20px;
+  }
+  .cta-main {
+    width: 100%; border: none; background: var(--accent); color: #111; font-size: 16px; font-weight: 800;
+    padding: 15px; border-radius: 16px; cursor: pointer; box-shadow: 0 6px 24px rgba(200,245,66,0.22);
+  }
+  .cta-main.max-style { background: var(--max); box-shadow: 0 6px 24px rgba(255,159,67,0.22); }
+  .agreement { display: flex; align-items: flex-start; gap: 6px; font-size: 10.5px; color: var(--muted); margin-top: 9px; line-height: 1.45; cursor: pointer; }
+  .agreement input { margin-top: 2px; accent-color: var(--accent); flex-shrink: 0; }
+  .enterprise-banner {
+    margin-top: 10px; background: linear-gradient(90deg, rgba(200,245,66,0.08), rgba(77,171,247,0.1));
+    border: 1px solid rgba(200,245,66,0.22); border-radius: 12px; padding: 10px 12px;
+    display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+  }
+  .enterprise-banner .eb-title { font-size: 12.5px; font-weight: 700; color: #eef3fa; }
+  .enterprise-banner .eb-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  .enterprise-banner .eb-arrow { color: var(--accent); font-weight: 800; font-size: 16px; }
+
+  /* Enterprise */
+  .back-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; cursor: pointer; margin-bottom: 16px; background: none; border: none; padding: 0; }
+  .ent-hero { background: linear-gradient(135deg, rgba(200,245,66,0.15), rgba(77,171,247,0.12)); border: 1px solid rgba(200,245,66,0.25); border-radius: 20px; padding: 20px 18px; margin-bottom: 16px; }
+  .ent-kicker { font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: 1px; text-transform: uppercase; }
+  .ent-title { font-size: 23px; font-weight: 800; margin-top: 6px; line-height: 1.3; }
+  .ent-desc { font-size: 12.5px; color: #c5cedb; margin-top: 8px; line-height: 1.6; }
+  .val-cards { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .val-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; gap: 12px; align-items: flex-start; }
+  .val-icon { width: 32px; height: 32px; border-radius: 10px; background: var(--accent-dim); color: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; flex-shrink: 0; }
+  .val-t { font-size: 13.5px; font-weight: 700; }
+  .val-d { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+  .steps { display: flex; gap: 6px; margin-bottom: 18px; }
+  .step { flex: 1; background: var(--card); border-radius: 12px; padding: 10px 8px; text-align: center; border: 1px solid var(--border); }
+  .step-n { font-size: 11px; color: var(--accent); font-weight: 800; }
+  .step-t { font-size: 11.5px; font-weight: 600; margin-top: 4px; }
+
+  .form-box { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+  .form-title { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; color: #cfd6e0; margin-bottom: 6px; font-weight: 600; }
+  .field label span { color: var(--danger); }
+  .field input, .field select, .field textarea {
+    width: 100%; background: #10141b; border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 12px; color: var(--text); font-size: 13.5px; outline: none; font-family: inherit;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
+  .field textarea { resize: none; height: 68px; }
+  .err-msg { color: var(--danger); font-size: 11px; margin-top: 4px; min-height: 14px; }
+
+  .toast { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); background: #ff6b6b; color: #fff; font-size: 12px; padding: 8px 16px; border-radius: 999px; z-index: 30; display: none; white-space: nowrap; }
+
+  .success-view { text-align: center; padding: 32px 10px 10px; display: none; }
+  .ok-circle { width: 68px; height: 68px; border-radius: 50%; background: var(--accent-dim); color: var(--accent); font-size: 34px; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-weight: 800; }
+  .mock-webhook { margin-top: 20px; text-align: left; background: #10141b; border: 1px dashed var(--accent); border-radius: 12px; padding: 12px; font-size: 11px; color: #b7c2d0; line-height: 1.65; }
+  .mock-webhook b { color: var(--accent); }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <button id="btn-tab-pay" class="active" onclick="switchPage('pay')">三档定价弹层</button>
+    <button id="btn-tab-ent" onclick="switchPage('ent')">企业咨询页</button>
+  </div>
+
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span>5G ▰</span></div>
+    <div class="toast" id="toast">请先阅读并勾选协议</div>
+
+    <!-- 定价页 -->
+    <div class="screen" id="page-pay">
+      <div class="close-row">
+        <button class="close-btn" onclick="showToast('预览模式：关闭按钮')">✕</button>
+        <span class="badge-soft">单次购买 · 到期不自动扣费</span>
+      </div>
+      <h1 class="pay-title">练得更准，<br/>而不只是练得更多</h1>
+      <p class="pay-sub">80 个矢量示范动作 · 科学训练计划 · 离线可用</p>
+
+      <div class="tier-tabs">
+        <div class="tier-tab" id="tab-FREE" onclick="selectTier('FREE')">
+          <div class="t-name">Free</div>
+          <div class="t-tag">永久免费</div>
+        </div>
+        <div class="tier-tab active" id="tab-PRO" onclick="selectTier('PRO')">
+          <div class="t-name">Pro</div>
+          <div class="t-tag">全库自由练</div>
+        </div>
+        <div class="tier-tab max-tier" id="tab-MAX" onclick="selectTier('MAX')">
+          <div class="t-name">Max</div>
+          <div class="t-tag">自适应私教脑</div>
+        </div>
+      </div>
+
+      <div class="cycle-row" id="cycle-row">
+        <div class="cycle-card" id="cyc-month" onclick="selectCycle('month')">
+          <div class="cycle-top"><span class="cycle-label">月卡</span></div>
+          <div class="price-line"><span class="price-cny">¥</span><span class="price-num" id="p-month">25</span><span class="price-origin" id="po-month"></span></div>
+          <div style="font-size:11px;color:var(--muted);margin-top:3px">30 天有效 · 随时再买</div>
+        </div>
+        <div class="cycle-card active" id="cyc-year" onclick="selectCycle('year')">
+          <div class="cycle-top"><span class="cycle-label">年卡</span><span class="save-pill" id="save-pill">省 47%</span></div>
+          <div class="price-line"><span class="price-cny">¥</span><span class="price-num" id="p-year">158</span><span class="price-origin" id="po-year">¥300</span></div>
+          <div style="font-size:11px;color:var(--muted);margin-top:3px">365 天有效 · 折后超划算</div>
+        </div>
+      </div>
+
+      <div class="perks-box">
+        <div class="perks-head" id="perks-head">Pro 包含权益</div>
+        <div id="perks-list"></div>
+      </div>
+    </div>
+
+    <!-- 定价底部栏 -->
+    <div class="bottom-bar" id="pay-bottom">
+      <button class="cta-main" id="cta-main" onclick="handleCta()">开通 Pro 年卡 ¥158</button>
+      <label class="agreement" id="agree-label">
+        <input type="checkbox" id="agree-check" checked />
+        <span>我已阅读并同意《会员服务协议》：单次购买 30/365 天时长，到期不自动续费；虚拟权益开通后不支持无理由退款。</span>
+      </label>
+      <div class="enterprise-banner" onclick="switchPage('ent')">
+        <div>
+          <div class="eb-title">企业团体采购 / 员工健身福利</div>
+          <div class="eb-sub">企业专属定制方案与阶梯报价 · 顾问 1 对 1 对接</div>
+        </div>
+        <div class="eb-arrow">→</div>
+      </div>
+    </div>
+
+    <!-- 企业咨询页 -->
+    <div class="screen" id="page-ent" style="display:none;padding-bottom:40px;">
+      <button class="back-row" onclick="switchPage('pay')">← 返回会员定价</button>
+
+      <div id="ent-form-wrap">
+        <div class="ent-hero">
+          <div class="ent-kicker">Enterprise · 企业健康福利</div>
+          <div class="ent-title">让企业团队<br/>一起科学动起来</div>
+          <div class="ent-desc">面向 HR / 行政 / 工会团体采购，提供适配预算与员工体能画像的定制训练计划方案与专属报价。</div>
+        </div>
+
+        <div class="val-cards">
+          <div class="val-card"><div class="val-icon">1</div><div><div class="val-t">按团队画像定制计划</div><div class="val-d">根据员工运动基础、办公久坐痛点与企业预算定制方案。</div></div></div>
+          <div class="val-card"><div class="val-icon">2</div><div><div class="val-t">阶梯团体采购价</div><div class="val-d">20 人起即可定制，采购规模越大方案越灵活。</div></div></div>
+          <div class="val-card"><div class="val-icon">3</div><div><div class="val-t">专属顾问全程跟进</div><div class="val-d">1 个工作日内响应，出方案、谈报价、协助落地。</div></div></div>
+        </div>
+
+        <div class="steps">
+          <div class="step"><div class="step-n">STEP 1</div><div class="step-t">提交需求</div></div>
+          <div class="step"><div class="step-n">STEP 2</div><div class="step-t">顾问联系</div></div>
+          <div class="step"><div class="step-n">STEP 3</div><div class="step-t">定制报价</div></div>
+        </div>
+
+        <form class="form-box" id="lead-form" onsubmit="submitLead(event)" novalidate>
+          <div class="form-title">获取企业定制方案</div>
+          <div class="field">
+            <label>公司名称 <span>*</span></label>
+            <input name="company" placeholder="例如：某某科技有限公司" />
+          </div>
+          <div class="field">
+            <label>联系人称呼 <span>*</span></label>
+            <input name="contact" placeholder="例如：王经理（HR）" />
+          </div>
+          <div class="field">
+            <label>联系电话或微信号 <span>*</span></label>
+            <input name="info" placeholder="手机号或微信号，方便顾问联系" />
+          </div>
+          <div class="field">
+            <label>预计覆盖人数 <span>*</span></label>
+            <select name="headcount">
+              <option value="">请选择人数规模</option>
+              <option value="20-50">20 – 50 人</option>
+              <option value="50-200">50 – 200 人</option>
+              <option value="200-500">200 – 500 人</option>
+              <option value="500+">500 人以上</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:4px;">
+            <label>需求备注（选填）</label>
+            <textarea name="notes" placeholder="如预算范围、想做的活动形式、期望上线时间等"></textarea>
+          </div>
+          <button type="submit" class="cta-main" id="ent-submit-btn" style="margin-top:14px;">提交需求，获取定制方案</button>
+        </form>
+      </div>
+
+      <div class="success-view" id="ent-success">
+        <div class="ok-circle">✓</div>
+        <h2 style="font-size:20px;font-weight:800;">需求已收到！</h2>
+        <p style="font-size:13px;color:var(--muted);margin-top:10px;line-height:1.6;">我们的企业顾问将在 <b style="color:var(--text)">1 个工作日内</b>通过您留下的电话/微信与您联系，请保持畅通。</p>
+        <div class="mock-webhook" id="mock-webhook-box"></div>
+        <button class="cta-main" style="margin-top:22px;" onclick="resetEnt()">再提交一家企业</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const PLANS = {
+  FREE: {
+    name: 'Free',
+    month: 0, year: 0, originMonth: 0, originYear: 0, save: '',
+    perks: [
+      ['✓', '4 套入门训练计划永久免费练'],
+      ['✓', '40 个基础动作矢量示范与要领'],
+      ['✓', '跟练计时、组数勾选与休息倒计时'],
+      ['✓', '基础打卡记录（近 7 天与累计次数）'],
+      ['✕', '高级计划自定义与换动作（Pro 解锁）', true],
+      ['✕', '自适应计划生成与动态调训（Max 专属）', true]
+    ]
+  },
+  PRO: {
+    name: 'Pro',
+    month: 25, year: 158, originMonth: 0, originYear: 300, save: '省 47%',
+    perks: [
+      ['✓', '解锁全部 16 套科学训练计划（每周持续用）'],
+      ['✓', '解锁全部 80 个动作完整要领与变式'],
+      ['✓', '跟练自由换动作、自定义组次与休息时长'],
+      ['✓', '计划离线缓存，地铁/弱网也能练'],
+      ['✓', '完整历史记录与月度训练统计图表'],
+      ['✕', '自适应计划生成与动态调训（Max 专属）', true]
+    ]
+  },
+  MAX: {
+    name: 'Max',
+    month: 49, year: 298, originMonth: 0, originYear: 588, save: '省 49%',
+    perks: [
+      ['✓', '包含 Pro 全部权益（16 套计划 + 80 动作）'],
+      ['✓', '自适应计划生成：按目标/器械/每周天数定制'],
+      ['✓', '周度智能调训：根据上周完成情况自动加减强度'],
+      ['✓', '深度数据报告：部位均衡度、训练容量趋势、达成率']
+    ]
+  }
+};
+
+let curTier = 'PRO';
+let curCycle = 'year';
+
+function renderPricing() {
+  ['FREE','PRO','MAX'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('active', t === curTier);
+  });
+  const p = PLANS[curTier];
+  document.getElementById('cycle-row').style.display = curTier === 'FREE' ? 'none' : 'flex';
+  document.getElementById('cyc-month').classList.toggle('active', curCycle === 'month');
+  document.getElementById('cyc-year').classList.toggle('active', curCycle === 'year');
+
+  document.getElementById('p-month').textContent = p.month;
+  document.getElementById('p-year').textContent = p.year;
+  document.getElementById('po-year').textContent = p.originYear ? '¥' + p.originYear : '';
+  document.getElementById('save-pill').textContent = p.save;
+
+  document.getElementById('perks-head').textContent = curTier === 'FREE' ? 'Free 永久免费包含' : curTier + ' 包含权益';
+  document.getElementById('perks-list').innerHTML = p.perks.map(([icon, text, dim]) =>
+    `<div class="perk${dim ? ' dim' : ''}"><span class="check">${icon}</span><span>${text}</span></div>`
+  ).join('');
+
+  const cta = document.getElementById('cta-main');
+  cta.classList.toggle('max-style', curTier === 'MAX');
+  document.getElementById('agree-label').style.display = curTier === 'FREE' ? 'none' : 'flex';
+  if (curTier === 'FREE') {
+    cta.textContent = '当前可免费使用 · 继续去训练';
+  } else {
+    const price = curCycle === 'year' ? p.year : p.month;
+    const label = curCycle === 'year' ? '年卡' : '月卡';
+    cta.textContent = `开通 ${p.name} ${label} ¥${price}`;
+  }
+}
+
+function selectTier(t) { curTier = t; renderPricing(); }
+function selectCycle(c) { curCycle = c; renderPricing(); }
+
+function handleCta() {
+  if (curTier !== 'FREE' && !document.getElementById('agree-check').checked) {
+    showToast('请先勾选并同意《会员服务协议》');
+    return;
+  }
+  if (curTier === 'FREE') showToast('已进入免费训练（原型预览）');
+  else showToast(`预览：即将拉起${curTier}支付`);
+}
+
+function switchPage(page) {
+  document.getElementById('page-pay').style.display = page === 'pay' ? 'block' : 'none';
+  document.getElementById('pay-bottom').style.display = page === 'pay' ? 'block' : 'none';
+  document.getElementById('page-ent').style.display = page === 'ent' ? 'block' : 'none';
+  document.getElementById('btn-tab-pay').classList.toggle('active', page === 'pay');
+  document.getElementById('btn-tab-ent').classList.toggle('active', page === 'ent');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(() => { t.style.display = 'none'; }, 2400);
+}
+
+function submitLead(e) {
+  e.preventDefault();
+  const f = e.target;
+  const company = f.company.value.trim();
+  const contact = f.contact.value.trim();
+  const info = f.info.value.trim();
+  const hc = f.headcount.value;
+  const notes = f.notes.value.trim();
+
+  if (company.length < 2 || company.length > 60) return showToast('请填写正确的公司名称（2–60字）');
+  if (!contact) return showToast('请填写联系人称呼');
+  if (info.length < 5 || info.length > 40 || (/^\d{11}$/.test(info) && !/^1[3-9]\d{9}$/.test(info))) return showToast('请填写有效的手机号或微信号');
+  if (!hc) return showToast('请选择预计覆盖人数');
+
+  const btn = document.getElementById('ent-submit-btn');
+  btn.textContent = '提交中...';
+  btn.disabled = true;
+
+  setTimeout(() => {
+    btn.textContent = '提交需求，获取定制方案';
+    btn.disabled = false;
+    document.getElementById('ent-form-wrap').style.display = 'none';
+    document.getElementById('ent-success').style.display = 'block';
+    document.getElementById('mock-webhook-box').innerHTML =
+      `<b>后台模拟：已落库 PostgreSQL，并推送企微群机器人 Webhook</b><br/>` +
+      `公司：${escapeHtml(company)}<br/>联系人：${escapeHtml(contact)}（${escapeHtml(info)}）<br/>` +
+      `预计人数：${escapeHtml(hc)} 人<br/>需求：${notes ? escapeHtml(notes) : '未填写'}`;
+  }, 550);
+}
+
+function resetEnt() {
+  document.getElementById('lead-form').reset();
+  document.getElementById('ent-form-wrap').style.display = 'block';
+  document.getElementById('ent-success').style.display = 'none';
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+renderPricing();
+</script>
+</body>
+</html>

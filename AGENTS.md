@@ -3,7 +3,7 @@
 ## 项目背景
 
 本项目为国内安卓健身 App MVP，包含面向个人用户的「Free / Pro / Max 三档订阅套餐」与面向企业采购的「企业咨询」线索入口。
-当前处于 Wayfinder 规划阶段：地图与决策票据在 GitHub Issues 跟踪，先产出可直接实施的 MVP 规格、领域模型与验证原型；正式产品开发在地图走完后交接执行。
+Wayfinder 规划阶段已完成（地图 Issue #1 及全部子票据已关闭归档），完整实施规格在 `docs/specs/fitness-mvp-spec.md`，架构决策在 `docs/adr/`，定价与企业咨询页预览在 `docs/specs/pricing-preview.html`。正式产品开发按规格交接执行。
 
 ## 沟通与工作约定
 
