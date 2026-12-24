@@ -3,6 +3,7 @@ package com.fitness.feature.workout.ui.stats
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,13 +16,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,11 +45,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitness.core.database.entitlement.Tier
 import com.fitness.core.database.entity.WorkoutRecordEntity
 import com.fitness.core.ui.theme.FitnessAccent
 import com.fitness.core.ui.theme.FitnessMaxAccent
@@ -191,34 +203,70 @@ private fun StatsTabContent(
         }
     }
 
-    // 月度图表区：Free 为锁定占位卡点击触发付费墙；Pro/Max 展示月度概览占位
+    // 月度图表区：Free 为锁定占位卡点击触发付费墙；Pro/Max 展示 Canvas 月度图表
     if (state.isMonthlyLocked) {
         Card(
-            modifier = Modifier.fillMaxWidth().clickable { onShowPaywall() },
+            modifier = Modifier.fillMaxWidth().clickable { onShowPaywall() }.testTag("monthly_chart_locked_card"),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Icon(Icons.Filled.Lock, contentDescription = "月度图表锁定", tint = FitnessMaxAccent, modifier = Modifier.size(32.dp))
+                Icon(Icons.Filled.WorkspacePremium, contentDescription = "皇冠会员专属", tint = FitnessMaxAccent, modifier = Modifier.size(32.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("月度训练统计图表（已锁定）", fontWeight = FontWeight.Bold)
-                    Text("升级 Pro 解锁完整历史记录与月度统计图表", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text("升级 Pro 解锁月度统计图表", color = FitnessAccent, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text("同步解锁完整历史记录", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
     } else {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.testTag("monthly_chart_card")) {
+            Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("本月累计打卡 ${state.stats.currentMonthCount} 次", fontWeight = FontWeight.Bold)
-                Text("当前档位已解锁完整历史与月度统计权益", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("近 4 周训练容量（kg）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                WeeklyVolumeBarChart(volumes = state.monthlyWeekVolumesKg, modifier = Modifier.fillMaxWidth().height(120.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("第1周", "第2周", "第3周", "本周").forEach { label ->
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("本月部位分布（组数占比）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                BodyPartDistributionBars(shares = state.monthlyBodyPartShares)
             }
         }
     }
 
-    Text("近 7 天记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-    if (state.stats.recent7DaysRecords.isEmpty()) {
-        Text("近 7 天暂无打卡记录，快去开始第一练吧", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Max 深度报告：仅当前档位 MAX 展示内容；Pro/Free/到期一律锁定入口并给升级引导
+    if (state.isDepthReportLocked || state.depthReport == null) {
+        Card(
+            modifier = Modifier.fillMaxWidth().clickable { onShowPaywall() }.testTag("depth_report_locked_card"),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(Icons.Filled.Lock, contentDescription = "深度报告锁定", tint = FitnessMaxAccent, modifier = Modifier.size(32.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Max 深度数据报告", fontWeight = FontWeight.Bold)
+                    Text("升级 Max 解锁深度报告", color = FitnessMaxAccent, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text("部位均衡度 · 力量容量趋势 · 计划达成率（到期后仅可新看基础统计）", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
     } else {
-        state.stats.recent7DaysRecords.forEach { record ->
+        DepthReportCard(report = state.depthReport!!)
+    }
+
+    Text(
+        if (state.tier == Tier.FREE) "近 7 天记录" else "完整历史记录（${state.visibleRecords.size} 条）",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+    )
+    if (state.visibleRecords.isEmpty()) {
+        Text(
+            if (state.tier == Tier.FREE) "近 7 天暂无打卡记录，快去开始第一练吧" else "暂无打卡记录，快去开始第一练吧",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        state.visibleRecords.forEach { record ->
             val zone = ZoneId.systemDefault()
             val timeText = remember(record.finishedAtEpochMs, zone) {
                 Instant.ofEpochMilli(record.finishedAtEpochMs).atZone(zone).format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
@@ -237,6 +285,98 @@ private fun StatsTabContent(
                     )
                 }
             }
+        }
+    }
+    if (state.tier == Tier.FREE) {
+        TextButton(
+            onClick = onShowPaywall,
+            modifier = Modifier.testTag("history_upgrade_entry"),
+        ) { Text("升级 Pro 查看完整历史记录 →", color = FitnessAccent) }
+    }
+}
+
+@Composable
+private fun WeeklyVolumeBarChart(volumes: List<Double>, modifier: Modifier = Modifier) {
+    val barColor = FitnessAccent
+    val lineColor = FitnessMaxAccent
+    Canvas(modifier = modifier) {
+        if (volumes.isEmpty()) return@Canvas
+        val maxValue = (volumes.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+        val slotWidth = size.width / volumes.size
+        val barWidth = slotWidth * 0.46f
+        val linePath = Path()
+        volumes.forEachIndexed { idx, value ->
+            val fraction = (value / maxValue).coerceIn(0.0, 1.0).toFloat()
+            val barHeight = (size.height - 8.dp.toPx()) * fraction
+            val left = idx * slotWidth + (slotWidth - barWidth) / 2f
+            val top = size.height - barHeight
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(left, top),
+                size = Size(barWidth, barHeight.coerceAtLeast(2f)),
+                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+            )
+            val cx = idx * slotWidth + slotWidth / 2f
+            val cy = (top - 6.dp.toPx()).coerceAtLeast(4.dp.toPx())
+            if (idx == 0) linePath.moveTo(cx, cy) else linePath.lineTo(cx, cy)
+        }
+        drawPath(path = linePath, color = lineColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+private fun BodyPartDistributionBars(shares: Map<String, Double>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        StatsReportCalculator.STANDARD_BODY_PARTS.forEach { part ->
+            val share = (shares[part] ?: 0.0).coerceIn(0.0, 1.0)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(part, modifier = Modifier.width(38.dp), style = MaterialTheme.typography.labelSmall)
+                Box(modifier = Modifier.weight(1f).height(8.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(share.toFloat().coerceAtLeast(if (share > 0) 0.01f else 0f))
+                            .height(8.dp)
+                            .background(FitnessAccent, RoundedCornerShape(4.dp)),
+                    )
+                }
+                Text(String.format(java.util.Locale.US, "%.0f%%", share * 100), modifier = Modifier.width(34.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DepthReportCard(report: DepthReportData) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.testTag("depth_report_card"),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Max 深度数据报告", fontWeight = FontWeight.Bold, color = FitnessMaxAccent)
+
+            Text("部位均衡度", fontWeight = FontWeight.SemiBold)
+            Text(
+                String.format(java.util.Locale.US, "均衡度评分：%.1f / 100", report.balance.balanceScore),
+                color = FitnessAccent,
+                fontWeight = FontWeight.Bold,
+            )
+            Text("口径：6 大部位占比总体标准差 / 均值（CV）偏离完全均衡程度，0 偏离即 100 分。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BodyPartDistributionBars(shares = report.balance.shares)
+
+            Text("力量容量趋势（近 4 周容量 kg）", fontWeight = FontWeight.SemiBold)
+            WeeklyVolumeBarChart(volumes = report.volumeTrend.weekVolumesKg, modifier = Modifier.fillMaxWidth().height(100.dp))
+            report.volumeTrend.weekVolumesKg.forEachIndexed { idx, v ->
+                val growth = report.volumeTrend.growthRates.getOrNull(idx)
+                val growthText = growth?.let { String.format(java.util.Locale.US, "%+.1f%%", it * 100) } ?: "—"
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("第${idx + 1}周：${String.format(java.util.Locale.US, "%.0f", v)} kg", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("环比 $growthText", style = MaterialTheme.typography.bodySmall, color = FitnessAccent)
+                }
+            }
+
+            Text("计划达成率", fontWeight = FontWeight.SemiBold)
+            Text(String.format(java.util.Locale.US, "%.1f%%", report.adherenceRate * 100), fontWeight = FontWeight.Bold, color = FitnessAccent)
+            Text("口径：近 28 天去重训练天数 ÷（计划目标 ${report.targetSessionsPerWeek} 次/周 × 4 周）。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

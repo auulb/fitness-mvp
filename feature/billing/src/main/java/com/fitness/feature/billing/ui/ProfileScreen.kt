@@ -44,6 +44,7 @@ fun ProfileScreen(
     onEnterpriseClick: () -> Unit = {},
     onUpgradeClick: () -> Unit = {},
     onMyOrdersClick: () -> Unit = {},
+    onOfflineCacheClick: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -69,6 +70,7 @@ fun ProfileScreen(
         onSyncNowClick = viewModel::syncNow,
         onUpgradeClick = onUpgradeClick,
         onMyOrdersClick = onMyOrdersClick,
+        onOfflineCacheClick = onOfflineCacheClick,
     )
 
     if (showLoginSheet) {
@@ -92,6 +94,7 @@ fun ProfileContent(
     onSyncNowClick: () -> Unit = {},
     onUpgradeClick: () -> Unit = {},
     onMyOrdersClick: () -> Unit = {},
+    onOfflineCacheClick: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -188,6 +191,24 @@ fun ProfileContent(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.fillMaxWidth().testTag("profile_feature_list"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOfflineCacheClick() }
+                    .padding(16.dp)
+                    .testTag("profile_offline_cache_entry"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("离线缓存管理", fontWeight = FontWeight.SemiBold)
+                Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
 
         OutlinedButton(
             onClick = onEnterpriseClick,

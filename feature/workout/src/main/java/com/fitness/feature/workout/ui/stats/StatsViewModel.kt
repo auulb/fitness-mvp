@@ -33,8 +33,14 @@ data class StatsUiState(
     val completionRecord: WorkoutRecordEntity? = null,
     val planNames: Map<String, String> = emptyMap(),
     val selectedTab: StatsTab = StatsTab.STATS,
+    val visibleRecords: List<WorkoutRecordEntity> = emptyList(),
+    val monthlyWeekVolumesKg: List<Double> = emptyList(),
+    val monthlyBodyPartShares: Map<String, Double> = emptyMap(),
+    val depthReportStatus: DepthReportStatus = DepthReportStatus.LOCKED,
+    val depthReport: DepthReportData? = null,
 ) {
     val isMonthlyLocked: Boolean get() = tier == Tier.FREE
+    val isDepthReportLocked: Boolean get() = depthReportStatus == DepthReportStatus.LOCKED
 }
 
 @HiltViewModel
@@ -68,13 +74,40 @@ class StatsViewModel @Inject constructor(
         } else {
             records.maxByOrNull { it.finishedAtEpochMs }
         }
+        val nowMs = clock.millis()
+        val zone = clock.zone
+        val planNames = plans.associate { it.slug to it.name }
+        val targetSessionsPerWeek = completionRecord?.planSlug
+            ?.let { slug -> plans.firstOrNull { p -> p.slug == slug }?.sessionsPerWeek }
+            ?: plans.firstOrNull()?.sessionsPerWeek
+            ?: 3
+        val depthReport = StatsReportCalculator.depthReport(records, tier, targetSessionsPerWeek, nowMs, zone)
+        val monthlyBodyPartShares = if (tier != Tier.FREE) {
+            val monthRecords = records.filter { r ->
+                val d = java.time.Instant.ofEpochMilli(r.finishedAtEpochMs).atZone(zone).toLocalDate()
+                val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+                d.year == today.year && d.month == today.month
+            }
+            StatsReportCalculator.bodyPartBalance(StatsReportCalculator.setsByBodyPartFromRecords(monthRecords)).shares
+        } else {
+            emptyMap()
+        }
         StatsUiState(
             isLoading = false,
             tier = tier,
-            stats = WorkoutStatsCalculator.compute(records, clock.millis(), clock.zone),
+            stats = WorkoutStatsCalculator.compute(records, nowMs, zone),
             completionRecord = completionRecord,
-            planNames = plans.associate { it.slug to it.name },
+            planNames = planNames,
             selectedTab = tab,
+            visibleRecords = StatsReportCalculator.visibleHistory(records, tier, nowMs, zone),
+            monthlyWeekVolumesKg = if (tier != Tier.FREE) {
+                StatsReportCalculator.weeklyVolumeTrend(records, nowMs, zone, weeks = 4).weekVolumesKg
+            } else {
+                emptyList()
+            },
+            monthlyBodyPartShares = monthlyBodyPartShares,
+            depthReportStatus = if (tier == Tier.MAX) DepthReportStatus.READY else DepthReportStatus.LOCKED,
+            depthReport = depthReport,
         )
     }.stateIn(
         scope = viewModelScope,
