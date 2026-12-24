@@ -1,0 +1,11 @@
+.workbuddy/
+.scratch/
+.idea/
+.gradle/
+build/
+local.properties
+*.iml
+node_modules/
+dist/
+target/
+.DS_Store
