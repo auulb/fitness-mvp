@@ -23,4 +23,10 @@ interface WorkoutRecordDao {
 
     @Query("SELECT * FROM workout_records WHERE clientUuid = :clientUuid LIMIT 1")
     suspend fun findByClientUuid(clientUuid: String): WorkoutRecordEntity?
+
+    @Query("SELECT * FROM workout_records WHERE finishedAtEpochMs >= :sinceEpochMs ORDER BY finishedAtEpochMs DESC, id DESC")
+    suspend fun getSince(sinceEpochMs: Long): List<WorkoutRecordEntity>
+
+    @Query("SELECT * FROM workout_records WHERE finishedAtEpochMs >= :fromInclusive AND finishedAtEpochMs < :toExclusive ORDER BY finishedAtEpochMs DESC, id DESC")
+    suspend fun getBetween(fromInclusive: Long, toExclusive: Long): List<WorkoutRecordEntity>
 }
