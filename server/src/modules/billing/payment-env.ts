@@ -27,14 +27,14 @@ export function loadAlipayGatewayConfig(env: NodeJS.ProcessEnv = process.env, cl
   const privateKey = readSecretFromEnv(env, 'ALIPAY_PRIVATE_KEY', 'ALIPAY_PRIVATE_KEY_PATH');
   const alipayPublicKey = readSecretFromEnv(env, 'ALIPAY_PUBLIC_KEY', 'ALIPAY_PUBLIC_KEY_PATH');
   const notifyUrl = env.ALIPAY_NOTIFY_URL?.trim();
-  const sellerId = env.ALIPAY_SELLER_ID?.trim() || undefined;
-  if (!appId || !privateKey || !alipayPublicKey || !notifyUrl) return null;
+  const sellerId = env.ALIPAY_SELLER_ID?.trim();
+  if (!appId || !privateKey || !alipayPublicKey || !notifyUrl || !sellerId) return null;
   return {
     appId,
     privateKey,
     alipayPublicKey,
     notifyUrl,
-    ...(sellerId ? { sellerId } : {}),
+    sellerId,
     ...(clock ? { clock } : {}),
   };
 }

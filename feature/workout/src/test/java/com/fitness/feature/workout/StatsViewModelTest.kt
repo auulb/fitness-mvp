@@ -52,6 +52,38 @@ class StatsViewModelTest {
     }
 
     @Test
+    fun `Pro 展示周训练时长与部位频次分布但深度报告锁定 Max 开放深度报告`() = runTest {
+        val zone = ZoneId.of("Asia/Shanghai")
+        val nowMs = java.time.LocalDate.of(2024, 1, 28).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val dao = db.workoutRecordDao()
+        dao.insert(WorkoutRecordEntity(clientUuid = "a", planSlug = "p", durationSeconds = 1800, completedSets = 10, volumeKg = 500.0, finishedAtEpochMs = nowMs - 86_400_000L, bodyParts = "胸,背"))
+        dao.insert(WorkoutRecordEntity(clientUuid = "b", planSlug = "p", durationSeconds = 1200, completedSets = 8, volumeKg = 300.0, finishedAtEpochMs = nowMs - 2 * 86_400_000L, bodyParts = "胸"))
+
+        val provider = PreviewEntitlementProvider()
+        provider.setPreviewTier(Tier.PRO)
+        val proVm = StatsViewModel(
+            savedStateHandle = SavedStateHandle(),
+            workoutRecordDao = dao,
+            planDao = db.planDao(),
+            entitlementProvider = provider,
+            clock = Clock.fixed(Instant.ofEpochMilli(nowMs), zone),
+        )
+        val proState = proVm.uiState.first { !it.isLoading && !it.isMonthlyLocked }
+        assertFalse(proState.isMonthlyLocked)
+        assertEquals(50.0, proState.monthlyWeekDurationsMinutes.sum(), 1e-6)
+        assertEquals(2, proState.stats.currentMonthCount)
+        assertEquals(2.0 / 3.0, proState.monthlyBodyPartShares["胸"]!!, 1e-6)
+        assertEquals(1.0 / 3.0, proState.monthlyBodyPartShares["背"]!!, 1e-6)
+        assertTrue(proState.isDepthReportLocked)
+        assertEquals(null, proState.depthReport)
+
+        provider.setPreviewTier(Tier.MAX)
+        val maxState = proVm.uiState.first { it.tier == Tier.MAX && !it.isDepthReportLocked }
+        assertFalse(maxState.isDepthReportLocked)
+        assertTrue(maxState.depthReport != null)
+    }
+
+    @Test
     fun `未登录Free档位本地统计累计与近7天且月度卡锁定 指定recordId进入打卡完成Tab`() = runTest {
         val zone = ZoneId.of("Asia/Shanghai")
         val nowMs = 1_700_000_000_000L

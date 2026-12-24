@@ -16,10 +16,11 @@ android {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
         // 备案号可通过 -PicpFilingNumber=京ICP备... 覆盖；上线前由 CI/env 注入真实备案号
+        buildConfigField("String", "SUPPORT_EMAIL", "\"${(project.findProperty("supportEmail") as String?) ?: System.getenv("SUPPORT_EMAIL") ?: ""}\"")
         buildConfigField(
             "String",
             "ICP_FILING_NUMBER",
-            "\"${providers.gradleProperty("icpFilingNumber").getOrElse("京ICP备XXXXXXXX号")}\"",
+            "\"${(project.findProperty("icpFilingNumber") as String?) ?: System.getenv("ICP_FILING_NUMBER") ?: "京ICP备XXXXXXXX号"}\"",
         )
     }
 

@@ -3,10 +3,8 @@ package com.fitness.core.network.payment
 import android.app.Activity
 import android.app.Application
 import android.content.Context
-import android.os.Bundle
 import com.alipay.sdk.app.PayTask
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.lang.ref.WeakReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,44 +18,20 @@ interface AlipaySdkGateway {
 class DefaultAlipaySdkGateway @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : AlipaySdkGateway {
-    @Volatile
-    private var activityRef: WeakReference<Activity>? = null
 
-    @Volatile
-    private var callbacksRegistered = false
-
-    /** 懒注册 Activity 追踪（只在首次发起支付宝支付时注册，不在 Application.onCreate 初始化）。 */
-    private fun ensureActivityTracker() {
-        if (callbacksRegistered) return
-        synchronized(this) {
-            if (callbacksRegistered) return
-            val app = context.applicationContext as Application
-            app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-                override fun onActivityResumed(activity: Activity) {
-                    activityRef = WeakReference(activity)
-                }
-                override fun onActivityStarted(activity: Activity) {
-                    if (activityRef?.get() == null) activityRef = WeakReference(activity)
-                }
-                override fun onActivityPaused(activity: Activity) {
-                    if (activityRef?.get() === activity) activityRef = null
-                }
-                override fun onActivityStopped(activity: Activity) {}
-                override fun onActivityDestroyed(activity: Activity) {
-                    if (activityRef?.get() === activity) activityRef = null
-                }
-                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-            })
-            callbacksRegistered = true
-        }
-    }
+    /** 单测注入执行器以验证传入的 Activity；生产默认走真实 PayTask.payV2。 */
+    internal var payExecutorForTest: ((Activity, String) -> Map<String, String>)? = null
 
     override fun payV2(orderString: String): Map<String, String> {
-        ensureActivityTracker()
-        val activity = activityRef?.get()
+        val app = context.applicationContext as Application
+        ForegroundActivityTracker.register(app)
+        val activity = ForegroundActivityTracker.currentActivity()
             ?: throw IllegalStateException("当前页面状态不可用，请返回后重新发起支付宝支付")
-        val result = PayTask(activity).payV2(orderString, true)
-        return result ?: emptyMap()
+        val executor = payExecutorForTest
+        return if (executor != null) {
+            executor(activity, orderString)
+        } else {
+            PayTask(activity).payV2(orderString, true) ?: emptyMap()
+        }
     }
 }

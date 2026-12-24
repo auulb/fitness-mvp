@@ -44,14 +44,29 @@ class WorkoutSyncCoordinator @Inject constructor(
 
     override suspend fun syncUnsyncedRecords(): SyncResult {
         val pending = workoutRecordDao.getUnsynced()
-        if (pending.isEmpty()) {
-            return SyncResult(success = true, uploadedCount = 0, remainingUnsynced = 0)
-        }
 
         return try {
+            // 即使本地无待上传记录也请求服务端（传空 records 列表），拉取其他设备/重装前的云端打卡记录合并
             val response = workoutSyncApi.syncWorkoutRecords(
                 WorkoutSyncRequestDto(records = pending.map { it.toUploadDto() }),
             )
+            // 双向合并：本地不存在的 clientUuid 直接以已同步状态落库；已存在的本地行保留不动（不覆盖本地未上传修改）
+            val remoteNewRows = response.records.map { remote ->
+                WorkoutRecordEntity(
+                    clientUuid = remote.clientUuid,
+                    planSlug = remote.planSlug,
+                    durationSeconds = remote.durationSeconds,
+                    completedSets = remote.completedSets,
+                    volumeKg = remote.volumeKg,
+                    finishedAtEpochMs = remote.finishedAtEpochMs,
+                    uploadedToCloud = true,
+                    bodyParts = remote.bodyParts,
+                    isSynced = true,
+                )
+            }
+            if (remoteNewRows.isNotEmpty()) {
+                workoutRecordDao.insertAllIgnore(remoteNewRows)
+            }
             val serverUuids = response.records.mapTo(HashSet()) { it.clientUuid }
             val confirmedLocalUuids = pending
                 .map { it.clientUuid }

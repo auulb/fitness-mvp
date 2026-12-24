@@ -12,6 +12,10 @@ interface WorkoutRecordDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(record: WorkoutRecordEntity): Long
 
+    /** 云端拉取记录落库：仅插入本地不存在的 clientUuid，不覆盖本地已有行（不改表结构/版本）。 */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(records: List<WorkoutRecordEntity>): List<Long>
+
     @Query("SELECT * FROM workout_records ORDER BY finishedAtEpochMs DESC, id DESC")
     suspend fun getAll(): List<WorkoutRecordEntity>
 

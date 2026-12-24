@@ -62,6 +62,7 @@ fun ProfileScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     var showLoginSheet by rememberSaveable { mutableStateOf(false) }
     var showDeactivateDialog by rememberSaveable { mutableStateOf(false) }
+    var showFeedbackDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.refreshAuthState() }
 
@@ -85,6 +86,7 @@ fun ProfileScreen(
         onOfflineCacheClick = onOfflineCacheClick,
         onPrivacyPolicyClick = onPrivacyPolicyClick,
         onAccountDeactivateClick = { showDeactivateDialog = true },
+        onFeedbackClick = { showFeedbackDialog = true },
     )
 
     if (showLoginSheet) {
@@ -94,6 +96,13 @@ fun ProfileScreen(
                 showLoginSheet = false
                 viewModel.refreshAuthState()
             },
+        )
+    }
+
+    if (showFeedbackDialog) {
+        FeedbackDialog(
+            supportEmail = supportEmailOrNull(BuildConfig.SUPPORT_EMAIL),
+            onDismiss = { showFeedbackDialog = false },
         )
     }
 
@@ -128,6 +137,7 @@ fun ProfileContent(
     onOfflineCacheClick: () -> Unit = {},
     onPrivacyPolicyClick: () -> Unit = {},
     onAccountDeactivateClick: () -> Unit = {},
+    onFeedbackClick: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -241,6 +251,12 @@ fun ProfileContent(
                 Text("离线缓存管理", fontWeight = FontWeight.SemiBold)
                 Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            SettingsRow(
+                title = "意见反馈",
+                tag = "profile_feedback_entry",
+                onClick = onFeedbackClick,
+            )
         }
 
         OutlinedButton(
@@ -264,6 +280,65 @@ fun ProfileContent(
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
     }
+}
+
+@Composable
+private fun FeedbackDialog(
+    supportEmail: String?,
+    onDismiss: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val versionName = rememberAppVersionName()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("feedback_dialog"),
+        title = { Text("意见反馈") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("版本号：$versionName", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "欢迎反馈训练计划、动作跟练、会员支付与售后等问题。提交时请附上问题发生时间与订单号（如适用），便于客服快速定位。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (supportEmail != null) {
+                    Text("反馈邮箱：$supportEmail", color = FitnessAccent, modifier = Modifier.testTag("feedback_support_email"))
+                } else {
+                    Text("当前未配置外部客服邮箱，请留意 App 内公告或稍后重试。", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                if (supportEmail != null) {
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(supportEmail))
+                            Toast.makeText(context, "邮箱地址已复制", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.testTag("feedback_copy_email"),
+                    ) { Text("复制邮箱", color = FitnessAccent) }
+                    TextButton(
+                        onClick = {
+                            val subject = android.net.Uri.encode("App 意见反馈（版本 $versionName）")
+                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$supportEmail?subject=$subject"))
+                            try {
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "未找到邮件应用，请使用「复制邮箱」", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.testTag("feedback_mailto_button"),
+                    ) { Text("发送邮件", color = FitnessAccent) }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
 }
 
 @Composable

@@ -116,6 +116,27 @@ class WorkoutSyncCoordinatorTest {
     }
 
     @Test
+    fun `本地 0 条待上传时仍拉取服务端其他设备记录入库且不重复插入`() = runTest {
+        val dao = db.workoutRecordDao()
+        val api = FakeServerSyncApi()
+        api.serverRecords["remote-a"] = record("remote-a").copy(isSynced = true, uploadedToCloud = true)
+        api.serverRecords["remote-b"] = record("remote-b").copy(isSynced = true, uploadedToCloud = true)
+        val coordinator = WorkoutSyncCoordinator(dao, api)
+
+        val first = coordinator.syncUnsyncedRecords()
+        assertTrue(first.success)
+        assertEquals(0, first.uploadedCount)
+        assertEquals(2, dao.getAll().size)
+        assertTrue(dao.getAll().all { it.isSynced && it.uploadedToCloud })
+
+        // 再次同步（本地仍无 pending）不会重复插入已有 clientUuid
+        val second = coordinator.syncUnsyncedRecords()
+        assertTrue(second.success)
+        assertEquals(2, dao.getAll().size)
+        assertEquals(setOf("remote-a", "remote-b"), dao.getAll().map { it.clientUuid }.toSet())
+    }
+
+    @Test
     fun `网络失败时保留未同步标记且恢复后可重试成功`() = runTest {
         val dao = db.workoutRecordDao()
         dao.insert(record("r1"))

@@ -68,7 +68,7 @@ class ProfileViewModel @Inject constructor(
         applyEntitlementSnapshot()
         viewModelScope.launch {
             workoutRecordDao.observeUnsyncedCount().collect { count ->
-                _uiState.value = _uiState.value.copy(unsyncedCount = count)
+                _uiState.update { it.copy(unsyncedCount = count) }
             }
         }
         viewModelScope.launch {
@@ -78,10 +78,12 @@ class ProfileViewModel @Inject constructor(
         }
         viewModelScope.launch {
             authRepository.authState.collect { auth ->
-                _uiState.value = _uiState.value.copy(
-                    isLoggedIn = auth.isLoggedIn,
-                    userLabel = auth.displayLabel,
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoggedIn = auth.isLoggedIn,
+                        userLabel = auth.displayLabel,
+                    )
+                }
                 if (!auth.isLoggedIn) {
                     entitlementCache.clear()
                     applyEntitlementSnapshot()
@@ -92,23 +94,27 @@ class ProfileViewModel @Inject constructor(
 
     private fun applyEntitlementSnapshot() {
         val snap = entitlementCache.currentSnapshot()
-        _uiState.value = _uiState.value.copy(
-            currentTier = tierDisplayName(snap.tier),
-            currentTierCode = snap.tier.name,
-            validUntilEpochMs = snap.validUntilEpochMs,
-            expirySummary = formatExpirySummary(snap.tier, snap.validUntilEpochMs),
-        )
+        _uiState.update {
+            it.copy(
+                currentTier = tierDisplayName(snap.tier),
+                currentTierCode = snap.tier.name,
+                validUntilEpochMs = snap.validUntilEpochMs,
+                expirySummary = formatExpirySummary(snap.tier, snap.validUntilEpochMs),
+            )
+        }
     }
 
     fun loadProducts() {
-        _uiState.value = _uiState.value.copy(isLoading = true)
+        _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
             val result = repository.getProducts()
-            _uiState.value = _uiState.value.copy(
-                isLoading = false,
-                products = result.products,
-                isLocalFallbackPrice = result.isLocalFallback,
-            )
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    products = result.products,
+                    isLocalFallbackPrice = result.isLocalFallback,
+                )
+            }
         }
     }
 
@@ -143,14 +149,16 @@ class ProfileViewModel @Inject constructor(
 
     fun syncNow() {
         if (_uiState.value.isSyncing || !_uiState.value.isLoggedIn) return
-        _uiState.value = _uiState.value.copy(isSyncing = true, syncMessage = null)
+        _uiState.update { it.copy(isSyncing = true, syncMessage = null) }
         viewModelScope.launch {
             val result: SyncResult = workoutSyncer.syncUnsyncedRecords()
-            _uiState.value = _uiState.value.copy(
-                isSyncing = false,
-                syncMessage = result.errorMessage
-                    ?: if (result.uploadedCount > 0) "已同步 ${result.uploadedCount} 条打卡记录" else "打卡记录已全部同步",
-            )
+            _uiState.update {
+                it.copy(
+                    isSyncing = false,
+                    syncMessage = result.errorMessage
+                        ?: if (result.uploadedCount > 0) "已同步 ${result.uploadedCount} 条打卡记录" else "打卡记录已全部同步",
+                )
+            }
             entitlementSyncer.refreshFromServer()
         }
     }

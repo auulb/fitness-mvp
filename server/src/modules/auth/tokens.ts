@@ -9,6 +9,18 @@ export interface TokenPair {
   refreshToken: string;
 }
 
+/** 非空密钥解析：避免 JWT_SECRET="" 空串绕过 ?? 默认值；production 下无有效密钥直接抛错。 */
+export function resolveJwtSecret(explicit?: string, env: NodeJS.ProcessEnv = process.env): string {
+  const explicitTrimmed = explicit?.trim() ?? '';
+  if (explicitTrimmed.length > 0) return explicit!;
+  const envSecret = env.JWT_SECRET?.trim() ?? '';
+  if (envSecret.length > 0) return env.JWT_SECRET!;
+  if (env.NODE_ENV === 'production') {
+    throw new Error('生产环境缺少非空 JWT_SECRET，拒绝签发/校验 Token');
+  }
+  return DEFAULT_DEV_JWT_SECRET;
+}
+
 export async function issueTokenPair(
   jwtSecret: string,
   userId: number,

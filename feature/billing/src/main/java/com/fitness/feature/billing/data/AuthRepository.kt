@@ -2,6 +2,7 @@ package com.fitness.feature.billing.data
 
 import android.content.Context
 import androidx.core.content.edit
+import com.fitness.core.database.entitlement.EntitlementCache
 import com.fitness.core.network.api.AuthApi
 import com.fitness.core.network.auth.TokenStore
 import com.fitness.core.network.dto.AuthResponseDto
@@ -19,7 +20,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.Serializable
 import retrofit2.HttpException
 import java.io.IOException
@@ -59,6 +62,7 @@ class AuthRepositoryImpl @Inject constructor(
     @ApplicationContext context: Context,
     private val authApi: AuthApi,
     private val tokenStore: TokenStore,
+    private val entitlementCache: EntitlementCache? = null,
 ) : AuthRepository {
     private val profilePrefs = context.getSharedPreferences(PREFS_PROFILE, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
@@ -87,9 +91,7 @@ class AuthRepositoryImpl @Inject constructor(
             val msg = when (e) {
                 is HttpException -> {
                     val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
-                    val serverError = body?.let {
-                        runCatching { json.parseToJsonElement(it).jsonObject["error"]?.let { el -> json.decodeFromString<String>(el.toString()) } }.getOrNull()
-                    }
+                    val serverError = body?.let(::parseApiErrorMessage)
                     serverError ?: when (e.code()) {
                         400 -> fallback
                         429 -> "操作过于频繁，请稍后再试"
@@ -104,8 +106,25 @@ class AuthRepositoryImpl @Inject constructor(
         },
     )
 
+    private fun parseApiErrorMessage(body: String): String? =
+        runCatching {
+            json.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+
     private fun applyLogin(response: AuthResponseDto): AuthState {
         tokenStore.saveTokens(response.accessToken, response.refreshToken)
+        // 登录返回的 entitlement 同步写入权益缓存（后端已做惰性到期回落，本地再兜底校验 validUntil）；
+        // EntitlementSyncerImpl 同时会监听 authState 变化触发 /me/entitlement 刷新。
+        entitlementCache?.let { cache ->
+            val validUntilMs = response.entitlement.validUntil?.let { iso ->
+                runCatching { java.time.Instant.parse(iso).toEpochMilli() }.getOrNull()
+            }
+            if (response.entitlement.tier == "FREE" || (validUntilMs != null && validUntilMs <= System.currentTimeMillis())) {
+                cache.write("FREE", null)
+            } else {
+                cache.write(response.entitlement.tier, validUntilMs)
+            }
+        }
         val state = AuthState(
             isLoggedIn = true,
             userId = response.user.id,
@@ -122,6 +141,7 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override fun logout() {
+        entitlementCache?.clear()
         tokenStore.clear()
         profilePrefs.edit().remove(KEY_PROFILE).apply()
         _authState.value = AuthState()

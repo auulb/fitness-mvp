@@ -11,6 +11,7 @@ data class EnterpriseLeadRequest(
     @SerialName("headcount_range") val headcountRange: String,
     @SerialName("notes") val notes: String? = null,
     @SerialName("captchaToken") val captchaToken: String? = null,
+    @SerialName("captchaAnswer") val captchaAnswer: String? = null,
 )
 
 @Serializable
@@ -18,4 +19,10 @@ data class EnterpriseLeadResponse(
     @SerialName("lead_id") val leadId: Long,
     @SerialName("message") val message: String = "",
     @SerialName("captchaRequired") val captchaRequired: Boolean = false,
+)
+
+@Serializable
+data class EnterpriseCaptchaDto(
+    @SerialName("challengeToken") val challengeToken: String,
+    @SerialName("question") val question: String,
 )

@@ -14,17 +14,16 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: postgres
         ports:
-          - 5432:5432
+          # 测试文件默认连接 127.0.0.1:55432（无密码 trust），与本地裸跑 npm test 完全一致
+          - 55432:5432
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/fitness_test_t01
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,12 +37,12 @@ jobs:
       - name: Typecheck
         working-directory: server
         run: npm run typecheck
-      - name: Test
+      - name: Test (bare npm test, default 55432 databases)
         working-directory: server
         run: npm test
 
   android:
-    name: 安卓 JVM 单元测试 + assembleDebug
+    name: 安卓单元测试 + Debug/Release 打包（含 Rust arm64 .so）
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +50,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Set up Android SDK & NDK 26.3
+        uses: android-actions/setup-android@v3
+      - name: Install Android packages
+        run: |
+          sdkmanager --licenses || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264"
+      - name: Set up Rust toolchain with aarch64-linux-android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
       - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests and assembleDebug
-        run: ./gradlew :app:assembleDebug testDebugUnitTest
+      - name: Unit tests and assembleDebug / assembleRelease
+        run: ./gradlew :app:assembleDebug testDebugUnitTest :core:engine:test :app:assembleRelease -PapiBaseUrl=https://api.ci.invalid

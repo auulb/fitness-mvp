@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitness.core.network.api.EnterpriseApi
 import com.fitness.core.network.dto.EnterpriseLeadRequest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -36,6 +40,9 @@ data class EnterpriseUiState(
     val errorMessage: String? = null,
     val leadId: Long? = null,
     val successMessage: String? = null,
+    val captchaQuestion: String? = null,
+    val captchaToken: String? = null,
+    val captchaAnswer: String = "",
 )
 
 private val MOBILE_11_DIGITS_PREFIX = Regex("^\\d{11}")
@@ -91,6 +98,10 @@ class EnterpriseViewModel @Inject constructor(
 
     fun onNotesChange(value: String) = updateForm { copy(notes = value) }
 
+    fun onCaptchaAnswerChange(value: String) {
+        _uiState.value = _uiState.value.copy(captchaAnswer = value)
+    }
+
     fun clearSuccessReceipt() {
         _uiState.value = _uiState.value.copy(leadId = null, successMessage = null)
     }
@@ -132,6 +143,8 @@ class EnterpriseViewModel @Inject constructor(
                         contactInfo = form.contactInfo.trim(),
                         headcountRange = form.headcountRange,
                         notes = form.notes.trim().ifBlank { null },
+                        captchaToken = current.captchaToken,
+                        captchaAnswer = current.captchaAnswer.trim().ifBlank { null },
                     ),
                 )
                 _uiState.value = _uiState.value.copy(
@@ -143,12 +156,31 @@ class EnterpriseViewModel @Inject constructor(
                     successMessage = response.message.ifBlank {
                         "提交成功，顾问将在 1 个工作日内联系您"
                     },
+                    captchaQuestion = null,
+                    captchaToken = null,
+                    captchaAnswer = "",
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
+                val rawBody = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+                val parsed = parseErrorBody(rawBody)
+                if (e.code() == 400 && parsed?.first == true) {
+                    // 服务端要求人机验证：拉取无状态算术题展示，保留已填表单供答对后重交
+                    val captcha = runCatching { api.getCaptcha() }.getOrNull()
+                    _uiState.value = _uiState.value.copy(
+                        isSubmitting = false,
+                        errorMessage = parsed.second ?: "请先完成人机验证后再提交",
+                        captchaQuestion = captcha?.question ?: "人机验证加载失败，请点重试",
+                        captchaToken = captcha?.challengeToken,
+                        captchaAnswer = "",
+                    )
+                    return@launch
+                }
                 val message = if (e.code() == 429) {
                     "已收到提交，请勿重复操作"
+                } else if (!parsed?.second.isNullOrBlank() && e.code() == 400) {
+                    parsed!!.second
                 } else {
                     "提交未成功（HTTP ${e.code()}），请稍后重试"
                 }
@@ -168,5 +200,15 @@ class EnterpriseViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    private fun parseErrorBody(rawBody: String?): Pair<Boolean, String?>? {
+        if (rawBody.isNullOrBlank()) return null
+        return runCatching {
+            val obj = Json { ignoreUnknownKeys = true }.parseToJsonElement(rawBody).jsonObject
+            val required = obj["captchaRequired"]?.jsonPrimitive?.booleanOrNull ?: false
+            val errorMsg = obj["error"]?.jsonPrimitive?.content
+            Pair(required, errorMsg)
+        }.getOrNull()
     }
 }

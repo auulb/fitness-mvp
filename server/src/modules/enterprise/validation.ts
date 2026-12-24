@@ -8,6 +8,7 @@ export interface LeadInput {
   headcount_range: HeadcountRange;
   notes: string | null;
   captchaToken?: string;
+  captchaAnswer?: string;
 }
 
 export type LeadValidationResult =
@@ -81,6 +82,8 @@ export function validateLeadInput(raw: unknown): LeadValidationResult {
 
   const captchaToken =
     typeof raw.captchaToken === 'string' ? raw.captchaToken : undefined;
+  const captchaAnswer =
+    typeof raw.captchaAnswer === 'string' ? raw.captchaAnswer.trim() : undefined;
 
   return {
     ok: true,
@@ -91,6 +94,7 @@ export function validateLeadInput(raw: unknown): LeadValidationResult {
       headcount_range: raw.headcount_range as HeadcountRange,
       notes,
       captchaToken,
+      ...(captchaAnswer !== undefined ? { captchaAnswer } : {}),
     },
   };
 }

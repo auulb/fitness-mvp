@@ -6,10 +6,13 @@ import { logger } from './logger';
 import { runMigrations } from './migrate';
 import { OrderService } from './modules/billing/service';
 import { buildPaymentGatewaysFromEnv } from './modules/billing/payment-env';
+import { assertProductionSecurity } from './security';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 async function main() {
+  // 生产安全配置 fail-fast：弱密钥/沙箱/dev mock/明文验证码直接拒绝启动
+  assertProductionSecurity(process.env);
   await runMigrations({ databaseUrl: config.DATABASE_URL });
   const sql = createSqlClient(config.DATABASE_URL);
   const sandboxEnabled =
@@ -29,6 +32,7 @@ async function main() {
     orderService,
     startRetryWorker: true,
     devAuthMock: process.env.DEV_AUTH_MOCK === 'true',
+    trustProxy: process.env.TRUST_PROXY === 'true',
   });
 
   // 每日定时对账：扫描 2–48h PAYING 订单，先查单（SUCCESS 幂等发货，NOTPAY 超时关单），防重入在 service 内部保证

@@ -62,8 +62,9 @@ fun AdaptivePlanEntryCard(
     viewModel: AdaptivePlanEntryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val cardTitle = if (state.isMax && state.hasCachedPlan) "本周自适应计划" else "Max 自适应计划"
     val subtitle = if (state.isMax && state.hasCachedPlan) {
-        "本周自适应计划 · 继续查看"
+        "Max 专属定制 · 继续查看"
     } else {
         "按目标自动定制 · 周度动态调训"
     }
@@ -80,7 +81,7 @@ fun AdaptivePlanEntryCard(
                 Text("进入 ›", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
             }
             Spacer(modifier = Modifier.height(2.dp))
-            Text("Max 自适应计划", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(cardTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }

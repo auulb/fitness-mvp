@@ -17,6 +17,13 @@ class WechatPayCallbackBus {
         channel.trySend(errCode)
     }
 
+    /** 每次发起新支付前清理残留旧回调事件，防串单。 */
+    fun clear() {
+        while (channel.tryReceive().isSuccess) {
+            // drain stale events
+        }
+    }
+
     /** 挂起等待微信客户端回调 errCode；超时返回 null。 */
     suspend fun awaitErrCode(timeoutMs: Long = 120_000L): Int? =
         withTimeoutOrNull(timeoutMs) { channel.receive() }

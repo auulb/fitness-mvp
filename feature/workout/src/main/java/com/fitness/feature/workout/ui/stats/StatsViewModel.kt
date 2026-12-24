@@ -7,6 +7,8 @@ import com.fitness.core.database.dao.PlanDao
 import com.fitness.core.database.dao.WorkoutRecordDao
 import com.fitness.core.database.entitlement.EntitlementProvider
 import com.fitness.core.database.entitlement.Tier
+import com.fitness.core.database.entitlement.canViewDepthReport
+import com.fitness.core.database.entitlement.canViewMonthlyStats
 import com.fitness.core.database.entity.WorkoutRecordEntity
 import com.fitness.core.database.stats.WorkoutStats
 import com.fitness.core.database.stats.WorkoutStatsCalculator
@@ -34,12 +36,12 @@ data class StatsUiState(
     val planNames: Map<String, String> = emptyMap(),
     val selectedTab: StatsTab = StatsTab.STATS,
     val visibleRecords: List<WorkoutRecordEntity> = emptyList(),
-    val monthlyWeekVolumesKg: List<Double> = emptyList(),
+    val monthlyWeekDurationsMinutes: List<Double> = emptyList(),
     val monthlyBodyPartShares: Map<String, Double> = emptyMap(),
     val depthReportStatus: DepthReportStatus = DepthReportStatus.LOCKED,
     val depthReport: DepthReportData? = null,
 ) {
-    val isMonthlyLocked: Boolean get() = tier == Tier.FREE
+    val isMonthlyLocked: Boolean get() = !tier.canViewMonthlyStats()
     val isDepthReportLocked: Boolean get() = depthReportStatus == DepthReportStatus.LOCKED
 }
 
@@ -82,13 +84,13 @@ class StatsViewModel @Inject constructor(
             ?: plans.firstOrNull()?.sessionsPerWeek
             ?: 3
         val depthReport = StatsReportCalculator.depthReport(records, tier, targetSessionsPerWeek, nowMs, zone)
-        val monthlyBodyPartShares = if (tier != Tier.FREE) {
+        val monthlyBodyPartShares = if (tier.canViewMonthlyStats()) {
             val monthRecords = records.filter { r ->
                 val d = java.time.Instant.ofEpochMilli(r.finishedAtEpochMs).atZone(zone).toLocalDate()
                 val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
                 d.year == today.year && d.month == today.month
             }
-            StatsReportCalculator.bodyPartBalance(StatsReportCalculator.setsByBodyPartFromRecords(monthRecords)).shares
+            StatsReportCalculator.bodyPartBalance(StatsReportCalculator.bodyPartFrequencyFromRecords(monthRecords)).shares
         } else {
             emptyMap()
         }
@@ -100,13 +102,13 @@ class StatsViewModel @Inject constructor(
             planNames = planNames,
             selectedTab = tab,
             visibleRecords = StatsReportCalculator.visibleHistory(records, tier, nowMs, zone),
-            monthlyWeekVolumesKg = if (tier != Tier.FREE) {
-                StatsReportCalculator.weeklyVolumeTrend(records, nowMs, zone, weeks = 4).weekVolumesKg
+            monthlyWeekDurationsMinutes = if (tier.canViewMonthlyStats()) {
+                StatsReportCalculator.weeklyDurationMinutes(records, nowMs, zone, weeks = 4)
             } else {
                 emptyList()
             },
             monthlyBodyPartShares = monthlyBodyPartShares,
-            depthReportStatus = if (tier == Tier.MAX) DepthReportStatus.READY else DepthReportStatus.LOCKED,
+            depthReportStatus = if (tier.canViewDepthReport()) DepthReportStatus.READY else DepthReportStatus.LOCKED,
             depthReport = depthReport,
         )
     }.stateIn(

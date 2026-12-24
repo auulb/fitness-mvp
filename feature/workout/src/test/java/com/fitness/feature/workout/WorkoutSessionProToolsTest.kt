@@ -203,6 +203,39 @@ class WorkoutSessionProToolsTest {
     }
 
     @Test
+    fun `回落 Free 忽略 Pro 自定义覆盖切回 Pro 恢复覆盖`() = runTest {
+        entitlement.setPreviewTier(Tier.PRO)
+        val vmPro = createVm()
+        val initial = vmPro.uiState.first { !it.isLoading }
+        val defaultSets = initial.exercises[0].targetSets
+        val defaultReps = initial.exercises[0].targetReps
+
+        assertTrue(vmPro.customizeCurrentExercise(sets = 6, reps = 8, restSeconds = 75))
+        assertEquals(6, vmPro.uiState.value.exercises[0].targetSets)
+
+        // 切到 Free 重建会话：不应用覆盖，仍回到默认组次/休息
+        entitlement.setPreviewTier(Tier.FREE)
+        val vmFree = createVm()
+        val freeState = vmFree.uiState.first { !it.isLoading }
+        assertEquals(defaultSets, freeState.exercises[0].targetSets)
+        assertEquals(defaultReps, freeState.exercises[0].targetReps)
+        assertEquals(75, overridesStore.getOverrides("draft:1:1")[0]?.restSeconds)
+
+        // Free 点自定义/换动作仍弹付费墙且不生效
+        assertFalse(vmFree.customizeCurrentExercise(sets = 9, reps = 9, restSeconds = 60))
+        assertEquals(WorkoutSessionEvent.ShowPaywall, vmFree.events.first())
+        assertEquals(defaultSets, vmFree.uiState.value.exercises[0].targetSets)
+
+        // 切回 PRO 覆盖仍在，可继续恢复
+        entitlement.setPreviewTier(Tier.PRO)
+        val vmProAgain = createVm()
+        val restored = vmProAgain.uiState.first { !it.isLoading }
+        assertEquals(6, restored.exercises[0].targetSets)
+        assertEquals(8, restored.exercises[0].targetReps)
+        assertEquals(75, restored.exercises[0].restSeconds)
+    }
+
+    @Test
     fun `放弃本次清理自定义与换动作覆盖缓存`() = runTest {
         entitlement.setPreviewTier(Tier.PRO)
         val vm = createVm()

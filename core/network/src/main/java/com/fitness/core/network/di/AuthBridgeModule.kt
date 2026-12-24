@@ -1,6 +1,6 @@
 package com.fitness.core.network.di
 
-import com.fitness.core.network.auth.DefaultWechatBridge
+import com.fitness.core.network.auth.OpenSdkWechatBridge
 import com.fitness.core.network.auth.WechatBridge
 import dagger.Binds
 import dagger.Module
@@ -13,5 +13,5 @@ import javax.inject.Singleton
 abstract class AuthBridgeModule {
     @Binds
     @Singleton
-    abstract fun bindWechatBridge(impl: DefaultWechatBridge): WechatBridge
+    abstract fun bindWechatBridge(impl: OpenSdkWechatBridge): WechatBridge
 }

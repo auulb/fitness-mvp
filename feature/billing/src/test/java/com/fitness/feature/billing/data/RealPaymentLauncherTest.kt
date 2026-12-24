@@ -155,6 +155,20 @@ class RealPaymentLauncherTest {
     }
 
     @Test
+    fun `WECHAT sendReq 成功不等回调立即返回 Launched 且清理陈旧回调`() = runTest {
+        val bus = WechatPayCallbackBus()
+        bus.publish(-2) // 拉起前残留旧取消事件
+        val launcher = makeLauncher(bus = bus, wxGateway = FakeWechatPayGateway()).also {
+            it.wechatCallbackTimeoutMs = 120_000L // 若错误地等回调，本测试会超时或极慢
+        }
+        val startNs = System.nanoTime()
+        val result = launcher.launch(wxOrder())
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+        assertEquals(PaymentLaunchResult.Launched, result)
+        assertTrue("应立即返回，实际耗时 ${elapsedMs}ms", elapsedMs < 2_000.0)
+    }
+
+    @Test
     fun `WECHAT SDK 调不起（sendReq=false）或参数缺失返回 Failed`() = runTest {
         val launcher = makeLauncher(wxGateway = FakeWechatPayGateway(sendResult = false))
         assertTrue(launcher.launch(wxOrder()) is PaymentLaunchResult.Failed)

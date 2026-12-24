@@ -42,7 +42,7 @@ class PlanSeedCallback(
 
         db.beginTransaction()
         try {
-            val statement = db.compileStatement(sql)
+            db.compileStatement(sql).use { statement ->
             for (element in array) {
                 val obj = element.jsonObject
                 statement.bindLong(1, obj.getValue("id").jsonPrimitive.int.toLong())
@@ -59,6 +59,7 @@ class PlanSeedCallback(
                 statement.bindString(12, obj.getValue("days").jsonArray.toString())
                 statement.executeInsert()
                 statement.clearBindings()
+            }
             }
             db.setTransactionSuccessful()
         } finally {

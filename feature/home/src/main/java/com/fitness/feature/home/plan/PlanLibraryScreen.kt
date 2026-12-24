@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,9 +45,15 @@ import com.fitness.core.ui.theme.FitnessMaxAccent
 fun PlanLibraryScreen(
     onPlanClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    initialGoal: String? = null,
     viewModel: PlanLibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(initialGoal) {
+        if (initialGoal != null && PlanFilter.GOALS.contains(initialGoal)) {
+            viewModel.setGoal(initialGoal)
+        }
+    }
 
     Column(
         modifier = modifier

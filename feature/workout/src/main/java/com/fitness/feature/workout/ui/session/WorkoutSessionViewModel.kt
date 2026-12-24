@@ -8,6 +8,7 @@ import com.fitness.core.database.dao.PlanDao
 import com.fitness.core.database.dao.SessionDraftDao
 import com.fitness.core.database.dao.TrialUsageDao
 import com.fitness.core.database.dao.WorkoutRecordDao
+import com.fitness.core.database.entitlement.EntitlementPolicy
 import com.fitness.core.database.entitlement.EntitlementProvider
 import com.fitness.core.database.entitlement.Tier
 import com.fitness.core.database.entity.SessionDraftEntity
@@ -146,7 +147,12 @@ class WorkoutSessionViewModel @Inject constructor(
             it.planId == plan.id && it.dayIndex == day.dayIndex
         }
 
-        val overrides = sessionOverridesStore.getOverrides(overrideKey(plan.id, day.dayIndex))
+        // 规格 4.2：回落 Free 后忽略并禁用既有 Pro 会话覆盖（覆盖文件保留，切回 Pro 可再恢复）
+        val overrides = if (EntitlementPolicy.canCustomizeWorkout(tier)) {
+            sessionOverridesStore.getOverrides(overrideKey(plan.id, day.dayIndex))
+        } else {
+            emptyMap()
+        }
         sessionPlanDefaults = day.exercises.map { PlanDefaultExercise(it.exerciseId, it.sets, it.reps, it.restSeconds) }
         val items = day.exercises.mapIndexed { idx, item ->
             val override = overrides[idx]
@@ -330,7 +336,7 @@ class WorkoutSessionViewModel @Inject constructor(
 
     suspend fun requestSubstitutionPicker(): Boolean {
         if (_uiState.value.isLocked || _uiState.value.isLoading || _uiState.value.isCompleted) return false
-        if (entitlementProvider.currentTier() == Tier.FREE) {
+        if (!EntitlementPolicy.canCustomizeWorkout(entitlementProvider.currentTier())) {
             eventChannel.send(WorkoutSessionEvent.ShowPaywall)
             return false
         }
@@ -345,7 +351,7 @@ class WorkoutSessionViewModel @Inject constructor(
 
     suspend fun requestCustomizeDialog(): Boolean {
         if (_uiState.value.isLocked || _uiState.value.isLoading || _uiState.value.isCompleted) return false
-        if (entitlementProvider.currentTier() == Tier.FREE) {
+        if (!EntitlementPolicy.canCustomizeWorkout(entitlementProvider.currentTier())) {
             eventChannel.send(WorkoutSessionEvent.ShowPaywall)
             return false
         }
@@ -368,7 +374,7 @@ class WorkoutSessionViewModel @Inject constructor(
     suspend fun replaceCurrentExercise(newExerciseId: Int): Boolean {
         val state = _uiState.value
         if (state.isLocked || state.isLoading || state.isCompleted) return false
-        if (entitlementProvider.currentTier() == Tier.FREE) {
+        if (!EntitlementPolicy.canCustomizeWorkout(entitlementProvider.currentTier())) {
             eventChannel.send(WorkoutSessionEvent.ShowPaywall)
             return false
         }
@@ -403,7 +409,7 @@ class WorkoutSessionViewModel @Inject constructor(
     suspend fun customizeCurrentExercise(sets: Int, reps: Int, restSeconds: Int): Boolean {
         val state = _uiState.value
         if (state.isLocked || state.isLoading || state.isCompleted) return false
-        if (entitlementProvider.currentTier() == Tier.FREE) {
+        if (!EntitlementPolicy.canCustomizeWorkout(entitlementProvider.currentTier())) {
             eventChannel.send(WorkoutSessionEvent.ShowPaywall)
             return false
         }

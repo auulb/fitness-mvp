@@ -69,6 +69,7 @@ fun StatsScreen(
     onShowPaywall: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     onCloudBackupClick: (() -> Unit)? = null,
+    isLoggedIn: Boolean = false,
     modifier: Modifier = Modifier,
     viewModel: StatsViewModel = hiltViewModel(),
 ) {
@@ -99,7 +100,7 @@ fun StatsScreen(
                     onSwitchToStats = { viewModel.selectTab(StatsTab.STATS) },
                 )
             } else {
-                StatsTabContent(state = state, onShowPaywall = onShowPaywall, onCloudBackupClick = onCloudBackupClick)
+                StatsTabContent(state = state, onShowPaywall = onShowPaywall, onCloudBackupClick = onCloudBackupClick, isLoggedIn = isLoggedIn)
             }
         }
     }
@@ -163,18 +164,31 @@ private fun StatsTabContent(
     state: StatsUiState,
     onShowPaywall: () -> Unit,
     onCloudBackupClick: (() -> Unit)? = null,
+    isLoggedIn: Boolean = false,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-        Text(
-            "未登录也可正常本地统计 · 登录可云端备份（当前 ${state.tier.displayName} 档）",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (onCloudBackupClick != null) FitnessAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = onCloudBackupClick != null) { onCloudBackupClick?.invoke() }
-                .padding(10.dp)
-                .testTag("stats_cloud_backup_entry"),
-        )
+        if (isLoggedIn) {
+            Text(
+                "已登录 · 云端同步（当前 ${state.tier.displayName} 档）",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp)
+                    .testTag("stats_cloud_synced_status"),
+            )
+        } else {
+            Text(
+                "未登录也可正常本地统计 · 登录可云端备份（当前 ${state.tier.displayName} 档）",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (onCloudBackupClick != null) FitnessAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = onCloudBackupClick != null) { onCloudBackupClick?.invoke() }
+                    .padding(10.dp)
+                    .testTag("stats_cloud_backup_entry"),
+            )
+        }
     }
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -222,15 +236,15 @@ private fun StatsTabContent(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.testTag("monthly_chart_card")) {
             Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("本月累计打卡 ${state.stats.currentMonthCount} 次", fontWeight = FontWeight.Bold)
-                Text("近 4 周训练容量（kg）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                WeeklyVolumeBarChart(volumes = state.monthlyWeekVolumesKg, modifier = Modifier.fillMaxWidth().height(120.dp))
+                Text("近 4 周训练时长（分钟）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                WeeklyVolumeBarChart(volumes = state.monthlyWeekDurationsMinutes, modifier = Modifier.fillMaxWidth().height(120.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     listOf("第1周", "第2周", "第3周", "本周").forEach { label ->
                         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("本月部位分布（组数占比）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("本月部位训练分布（涉及频次占比）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 BodyPartDistributionBars(shares = state.monthlyBodyPartShares)
             }
         }

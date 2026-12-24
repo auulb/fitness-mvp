@@ -41,6 +41,7 @@ export interface OrderRow {
   closed_at: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
+  pay_params?: Record<string, unknown> | null;
 }
 
 export interface OrderDto {
