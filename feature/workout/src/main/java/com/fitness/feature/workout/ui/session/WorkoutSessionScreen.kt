@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -24,14 +26,18 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,12 +49,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.widget.Toast
+import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.ui.theme.FitnessAccent
 import com.fitness.core.ui.theme.FitnessDanger
 import com.fitness.core.ui.theme.FitnessOnAccent
@@ -56,6 +67,7 @@ import com.fitness.feature.workout.ui.components.ExerciseLottie
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutSessionScreen(
     onBack: () -> Unit,
@@ -66,7 +78,14 @@ fun WorkoutSessionScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var showExitDialog by remember { mutableStateOf(false) }
+    var showSwapSheet by remember { mutableStateOf(false) }
+    var swapOptions by remember { mutableStateOf<List<ExerciseEntity>>(emptyList()) }
+    var showCustomizeDialog by remember { mutableStateOf(false) }
+    var customSets by remember { mutableStateOf("") }
+    var customReps by remember { mutableStateOf("") }
+    var customRest by remember { mutableStateOf("") }
 
     // 跟练中保持屏幕常亮，离开页面时清理
     val localView = LocalView.current
@@ -78,9 +97,28 @@ fun WorkoutSessionScreen(
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                is WorkoutSessionEvent.ShowPaywall -> onShowPaywall()
+                is WorkoutSessionEvent.ShowPaywall -> {
+                    // 仅「进入前已锁定」的会话先退出再弹定价；跟练中途升级弹层直接覆盖在当前会话上方
+                    if (viewModel.uiState.value.isLocked) onBack()
+                    onShowPaywall()
+                }
                 is WorkoutSessionEvent.Finished -> onFinished(event.recordId)
                 is WorkoutSessionEvent.DraftSaved -> onBack()
+                is WorkoutSessionEvent.OpenSubstitutionPicker -> {
+                    swapOptions = viewModel.loadSubstitutionOptions()
+                    showSwapSheet = true
+                }
+                is WorkoutSessionEvent.OpenCustomizeDialog -> {
+                    viewModel.uiState.value.currentExercise?.let { item ->
+                        customSets = item.targetSets.toString()
+                        customReps = item.targetReps.toString()
+                        customRest = item.restSeconds.toString()
+                        showCustomizeDialog = true
+                    }
+                }
+                is WorkoutSessionEvent.ShowMessage -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -129,6 +167,100 @@ fun WorkoutSessionScreen(
                 }
             }
         }
+    }
+
+    if (showSwapSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSwapSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("换动作 · 同肌群替代", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("保留已完成组，未完成组采用新动作默认组次与休息", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (swapOptions.isEmpty()) {
+                    Text("暂无可用的替代动作", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                swapOptions.forEach { ex ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                scope.launch {
+                                    if (viewModel.replaceCurrentExercise(ex.id)) showSwapSheet = false
+                                }
+                            }
+                            .testTag("substitution_item_${ex.id}"),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(ex.nameZh, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${ex.bodyPart} · ${ex.equipment} · 默认 ${ex.defaultSets}组×${ex.defaultReps}次 · 休息${ex.restSeconds}s",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+
+    if (showCustomizeDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomizeDialog = false },
+            title = { Text("自定义本动作组次/休息") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = customSets,
+                        onValueChange = { v -> customSets = v.filter { it.isDigit() }.take(2) },
+                        label = { Text("目标组数 (1-20)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.testTag("custom_sets_input"),
+                    )
+                    OutlinedTextField(
+                        value = customReps,
+                        onValueChange = { v -> customReps = v.filter { it.isDigit() }.take(3) },
+                        label = { Text("每组次数 (1-100)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.testTag("custom_reps_input"),
+                    )
+                    OutlinedTextField(
+                        value = customRest,
+                        onValueChange = { v -> customRest = v.filter { it.isDigit() }.take(3) },
+                        label = { Text("休息秒数 (15-600)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.testTag("custom_rest_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            val ok = viewModel.customizeCurrentExercise(
+                                sets = customSets.toIntOrNull() ?: 0,
+                                reps = customReps.toIntOrNull() ?: 0,
+                                restSeconds = customRest.toIntOrNull() ?: 0,
+                            )
+                            if (ok) showCustomizeDialog = false
+                        }
+                    },
+                    modifier = Modifier.testTag("custom_save_button"),
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomizeDialog = false }) { Text("取消") }
+            },
+        )
     }
 
     Column(
@@ -199,7 +331,7 @@ fun WorkoutSessionScreen(
                             }
 
                             Text("组数圆点（点击圆点可勾选/取消对应组）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 for (setIdx in 0 until item.targetSets) {
                                     val checked = setIdx in item.checkedSets
                                     Box(
@@ -259,10 +391,15 @@ fun WorkoutSessionScreen(
                     ) { Text("下一动作") }
                 }
 
-                // T08 自定义/换动作占位：禁用且不触发付费墙
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f)) { Text("换动作（未开放）") }
-                    OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f)) { Text("自定义组次（未开放）") }
+                    OutlinedButton(
+                        onClick = viewModel::onSwapExerciseClick,
+                        modifier = Modifier.weight(1f).testTag("session_swap_exercise_button"),
+                    ) { Text("换动作") }
+                    OutlinedButton(
+                        onClick = viewModel::onCustomizeClick,
+                        modifier = Modifier.weight(1f).testTag("session_customize_button"),
+                    ) { Text("自定义组次/休息") }
                 }
 
                 Button(

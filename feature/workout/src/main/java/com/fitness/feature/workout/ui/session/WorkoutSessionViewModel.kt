@@ -13,6 +13,7 @@ import com.fitness.core.database.entitlement.Tier
 import com.fitness.core.database.entity.SessionDraftEntity
 import com.fitness.core.database.entity.SessionDraftCodec
 import com.fitness.core.database.entity.TrialUsageEntity
+import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.WorkoutRecordEntity
 import com.fitness.core.database.stats.WorkoutStatsCalculator
 import com.fitness.feature.workout.timer.ElapsedClock
@@ -71,6 +72,9 @@ sealed interface WorkoutSessionEvent {
     data object ShowPaywall : WorkoutSessionEvent
     data class Finished(val recordId: Long) : WorkoutSessionEvent
     data object DraftSaved : WorkoutSessionEvent
+    data object OpenSubstitutionPicker : WorkoutSessionEvent
+    data object OpenCustomizeDialog : WorkoutSessionEvent
+    data class ShowMessage(val message: String) : WorkoutSessionEvent
 }
 
 @HiltViewModel
@@ -84,6 +88,7 @@ class WorkoutSessionViewModel @Inject constructor(
     private val entitlementProvider: EntitlementProvider,
     private val elapsedClock: ElapsedClock,
     private val clock: Clock,
+    private val sessionOverridesStore: SessionOverridesStore = InMemorySessionOverridesStore(),
 ) : ViewModel() {
 
     private val planId: Int = savedStateHandle.get<Int>(ARG_PLAN_ID)
@@ -141,19 +146,26 @@ class WorkoutSessionViewModel @Inject constructor(
             it.planId == plan.id && it.dayIndex == day.dayIndex
         }
 
+        val overrides = sessionOverridesStore.getOverrides(overrideKey(plan.id, day.dayIndex))
+        sessionPlanDefaults = day.exercises.map { PlanDefaultExercise(it.exerciseId, it.sets, it.reps, it.restSeconds) }
         val items = day.exercises.mapIndexed { idx, item ->
-            val ex = exercisesById[item.exerciseId]
-            val checked = draft?.checkedSets?.getOrNull(idx).orEmpty().filter { setIdx -> setIdx in 0 until item.sets }.toSet()
+            val override = overrides[idx]
+            val effectiveId = override?.exerciseId ?: item.exerciseId
+            val targetSets = override?.sets ?: item.sets
+            val ex = exercisesById[effectiveId]
+            val checked = draft?.checkedSets?.getOrNull(idx).orEmpty()
+                .filter { setIdx -> setIdx in 0 until targetSets }
+                .toSet()
             val weight = draft?.weightsKg?.getOrNull(idx) ?: 0.0
             SessionExerciseItem(
-                exerciseId = item.exerciseId,
-                name = ex?.nameZh ?: "动作 ${item.exerciseId}",
+                exerciseId = effectiveId,
+                name = ex?.nameZh ?: "动作 $effectiveId",
                 bodyPart = ex?.bodyPart ?: "",
                 lottieAsset = ex?.lottieAsset.orEmpty(),
                 thumbnailAsset = ex?.thumbnailAsset.orEmpty(),
-                targetSets = item.sets,
-                targetReps = item.reps,
-                restSeconds = item.restSeconds,
+                targetSets = targetSets,
+                targetReps = override?.reps ?: item.reps,
+                restSeconds = override?.restSeconds ?: item.restSeconds,
                 checkedSets = checked,
                 weightKg = weight,
             )
@@ -287,6 +299,136 @@ class WorkoutSessionViewModel @Inject constructor(
         if (draft != null && draft.planId == _uiState.value.planId && draft.dayIndex == _uiState.value.dayIndex) {
             sessionDraftDao.clearActiveDraft()
         }
+        sessionOverridesStore.saveOverrides(overrideKey(_uiState.value.planId, _uiState.value.dayIndex), emptyMap())
+    }
+
+    private fun overrideKey(planId: Int = _uiState.value.planId, dayIndex: Int = _uiState.value.dayIndex): String =
+        SharedPreferencesSessionOverridesStore.sessionKey(planId, dayIndex)
+
+    private fun persistCurrentOverrides(exercises: List<SessionExerciseItem>) {
+        val planDefaults = sessionPlanDefaults
+        val overrides = mutableMapOf<Int, SessionExerciseOverride>()
+        exercises.forEachIndexed { idx, item ->
+            val base = planDefaults.getOrNull(idx)
+            if (base == null || item.exerciseId != base.exerciseId || item.targetSets != base.sets ||
+                item.targetReps != base.reps || item.restSeconds != base.restSeconds
+            ) {
+                overrides[idx] = SessionExerciseOverride(item.exerciseId, item.targetSets, item.targetReps, item.restSeconds)
+            }
+        }
+        sessionOverridesStore.saveOverrides(overrideKey(), overrides)
+    }
+
+    private var sessionPlanDefaults: List<PlanDefaultExercise> = emptyList()
+
+    private data class PlanDefaultExercise(val exerciseId: Int, val sets: Int, val reps: Int, val restSeconds: Int)
+
+    /** UI「换动作」按钮入口：Free 弹付费墙（不退出会话），Pro/Max 打开替代动作抽屉。 */
+    fun onSwapExerciseClick() {
+        viewModelScope.launch { requestSubstitutionPicker() }
+    }
+
+    suspend fun requestSubstitutionPicker(): Boolean {
+        if (_uiState.value.isLocked || _uiState.value.isLoading || _uiState.value.isCompleted) return false
+        if (entitlementProvider.currentTier() == Tier.FREE) {
+            eventChannel.send(WorkoutSessionEvent.ShowPaywall)
+            return false
+        }
+        eventChannel.send(WorkoutSessionEvent.OpenSubstitutionPicker)
+        return true
+    }
+
+    /** UI「自定义组次/休息」按钮入口。 */
+    fun onCustomizeClick() {
+        viewModelScope.launch { requestCustomizeDialog() }
+    }
+
+    suspend fun requestCustomizeDialog(): Boolean {
+        if (_uiState.value.isLocked || _uiState.value.isLoading || _uiState.value.isCompleted) return false
+        if (entitlementProvider.currentTier() == Tier.FREE) {
+            eventChannel.send(WorkoutSessionEvent.ShowPaywall)
+            return false
+        }
+        eventChannel.send(WorkoutSessionEvent.OpenCustomizeDialog)
+        return true
+    }
+
+    /** 预置替代动作列表：当前动作 substitutionIds 对应动作，排除当前动作本身。 */
+    suspend fun loadSubstitutionOptions(): List<ExerciseEntity> {
+        val current = _uiState.value.currentExercise ?: return emptyList()
+        val all = exerciseDao.getAll().associateBy { it.id }
+        val source = all[current.exerciseId] ?: return emptyList()
+        return source.substitutionIds
+            .distinct()
+            .filter { it != current.exerciseId }
+            .mapNotNull { all[it] }
+    }
+
+    /** Pro/Max 换动作：保留已完成勾选组，新目标采用新动作默认组次/次数/休息并持久化覆盖。 */
+    suspend fun replaceCurrentExercise(newExerciseId: Int): Boolean {
+        val state = _uiState.value
+        if (state.isLocked || state.isLoading || state.isCompleted) return false
+        if (entitlementProvider.currentTier() == Tier.FREE) {
+            eventChannel.send(WorkoutSessionEvent.ShowPaywall)
+            return false
+        }
+        val current = state.currentExercise ?: return false
+        if (newExerciseId == current.exerciseId) return false
+        val all = exerciseDao.getAll().associateBy { it.id }
+        val source = all[current.exerciseId]
+        val target = all[newExerciseId]
+        val allowed = target != null && (target.id in source?.substitutionIds.orEmpty() || target.bodyPart == current.bodyPart)
+        if (target == null || !allowed) {
+            eventChannel.send(WorkoutSessionEvent.ShowMessage("请选择同肌群或预置的替代动作"))
+            return false
+        }
+        val newItem = current.copy(
+            exerciseId = target.id,
+            name = target.nameZh,
+            bodyPart = target.bodyPart,
+            lottieAsset = target.lottieAsset,
+            thumbnailAsset = target.thumbnailAsset,
+            targetSets = target.defaultSets,
+            targetReps = target.defaultReps,
+            restSeconds = target.restSeconds,
+            checkedSets = current.checkedSets.filter { it in 0 until target.defaultSets }.toSet(),
+        )
+        val newExercises = state.exercises.toMutableList().also { it[state.currentExerciseIndex] = newItem }
+        _uiState.value = state.copy(exercises = newExercises)
+        persistCurrentOverrides(newExercises)
+        return true
+    }
+
+    /** Pro/Max 自定义当前动作目标组数(1-20)、次数(1-100)、休息秒(15-600)；越界拒绝并提示。 */
+    suspend fun customizeCurrentExercise(sets: Int, reps: Int, restSeconds: Int): Boolean {
+        val state = _uiState.value
+        if (state.isLocked || state.isLoading || state.isCompleted) return false
+        if (entitlementProvider.currentTier() == Tier.FREE) {
+            eventChannel.send(WorkoutSessionEvent.ShowPaywall)
+            return false
+        }
+        val errorMessage = when {
+            sets !in 1..20 -> "组数需在 1-20 之间"
+            reps !in 1..100 -> "每组次数需在 1-100 之间"
+            restSeconds !in 15..600 -> "休息时长需在 15-600 秒之间"
+            else -> null
+        }
+        if (errorMessage != null) {
+            eventChannel.send(WorkoutSessionEvent.ShowMessage(errorMessage))
+            return false
+        }
+        val current = state.currentExercise ?: return false
+        val newItem = current.copy(
+            targetSets = sets,
+            targetReps = reps,
+            restSeconds = restSeconds,
+            checkedSets = current.checkedSets.filter { it in 0 until sets }.toSet(),
+        )
+        val newExercises = state.exercises.toMutableList().also { it[state.currentExerciseIndex] = newItem }
+        val safeIndex = state.currentExerciseIndex.coerceIn(0, (newExercises.size - 1).coerceAtLeast(0))
+        _uiState.value = state.copy(exercises = newExercises, currentExerciseIndex = safeIndex)
+        persistCurrentOverrides(newExercises)
+        return true
     }
 
     suspend fun finishAndSave() {
@@ -331,6 +473,7 @@ class WorkoutSessionViewModel @Inject constructor(
         if (existingDraft != null && existingDraft.planId == state.planId && existingDraft.dayIndex == state.dayIndex) {
             sessionDraftDao.clearActiveDraft()
         }
+        sessionOverridesStore.saveOverrides(overrideKey(state.planId, state.dayIndex), emptyMap())
 
         val stats = WorkoutStatsCalculator.compute(workoutRecordDao.getAll(), finishedAt, clock.zone)
         val savedRecord = record.copy(id = rowId)

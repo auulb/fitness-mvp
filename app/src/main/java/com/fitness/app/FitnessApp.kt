@@ -28,6 +28,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fitness.feature.billing.ui.LoginSheet
+import com.fitness.feature.billing.ui.OfflineCacheScreen
 import com.fitness.feature.billing.ui.OrdersScreen
 import com.fitness.feature.billing.ui.PaywallSheet
 import com.fitness.feature.billing.ui.ProfileScreen
@@ -46,6 +47,7 @@ object FitnessRoutes {
     const val PLAN_LIBRARY = "plan_library"
     const val EXERCISE_LIBRARY = "exercise_library"
     const val PROFILE = "profile"
+    const val OFFLINE_CACHE = "offline_cache"
     const val ENTERPRISE = "enterprise"
     const val MY_ORDERS = "my_orders"
     const val ADAPTIVE_PLAN = "adaptive_plan"
@@ -163,11 +165,9 @@ fun FitnessApp() {
             ) {
                 WorkoutSessionScreen(
                     onBack = { navController.popBackStack() },
-                    onShowPaywall = {
-                        // 锁定会话点付费墙后先退出会话页，避免从「我的」返回时停留在已锁定的跟练页
-                        navController.popBackStack()
-                        onShowPaywall()
-                    },
+                    // T08：付费墙弹层直接覆盖在当前页上方；跟练中途换动作/自定义不退出会话，
+                    // 仅「进入前锁定」会话由 WorkoutSessionScreen 内部先调 onBack() 再触发本回调。
+                    onShowPaywall = onShowPaywall,
                     onFinished = { recordId ->
                         navController.navigate(FitnessRoutes.stats(recordId)) {
                             popUpTo(FitnessRoutes.HOME)
@@ -198,6 +198,7 @@ fun FitnessApp() {
                     onEnterpriseClick = { navController.navigate(FitnessRoutes.ENTERPRISE) },
                     onUpgradeClick = onShowPaywall,
                     onMyOrdersClick = { navController.navigate(FitnessRoutes.MY_ORDERS) },
+                    onOfflineCacheClick = { navController.navigate(FitnessRoutes.OFFLINE_CACHE) },
                 )
             }
             composable(FitnessRoutes.MY_ORDERS) {
@@ -209,6 +210,12 @@ fun FitnessApp() {
                 AdaptivePlanScreen(
                     onShowPaywall = onShowPaywall,
                     onBack = { navController.popBackStack() },
+                )
+            }
+            composable(FitnessRoutes.OFFLINE_CACHE) {
+                OfflineCacheScreen(
+                    onBack = { navController.popBackStack() },
+                    onShowPaywall = onShowPaywall,
                 )
             }
             composable(FitnessRoutes.ENTERPRISE) {
