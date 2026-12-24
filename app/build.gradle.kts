@@ -12,6 +12,27 @@ import java.util.Properties
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val hasReleaseKeystoreProperties = keystorePropertiesFile.isFile
 
+fun resolveAppApiBaseUrl(defaultUrl: String, releaseBuild: Boolean): String {
+    val propValue = (project.findProperty("apiBaseUrl") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv("API_BASE_URL")?.trim()?.takeIf { it.isNotEmpty() }
+    val candidate = propValue ?: defaultUrl
+    val isLoopback = candidate.startsWith("http://10.0.2.2") ||
+        candidate.startsWith("http://localhost") ||
+        candidate.startsWith("http://127.0.0.1")
+    if (releaseBuild) {
+        val placeholder = "https://api.example.invalid"
+        val effective = if (isLoopback) placeholder else candidate
+        if (effective == placeholder || isLoopback) {
+            if ((project.findProperty("requireRealApiUrl") as String?) == "true") {
+                error("Release 使用占位/回环 API_BASE_URL（$candidate），正式打包请传 -PapiBaseUrl=https://...")
+            }
+            logger.warn("Release 使用占位 API_BASE_URL，正式打包请传 -PapiBaseUrl=https://...")
+        }
+        return effective
+    }
+    return candidate
+}
+
 android {
     namespace = "com.fitness.app"
     compileSdk = 35
@@ -24,13 +45,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("apiBaseUrl").get()}\"")
-        // ICP App 备案号：默认占位，上架前通过 -PicpFilingNumber=... 或 CI 环境变量覆盖
-        buildConfigField(
-            "String",
-            "ICP_FILING_NUMBER",
-            "\"${providers.gradleProperty("icpFilingNumber").getOrElse(System.getenv("ICP_FILING_NUMBER") ?: "京ICP备XXXXXXXX号")}\"",
-        )
+        buildConfigField("String", "ICP_FILING_NUMBER", "\"${(project.findProperty("icpFilingNumber") as String?) ?: System.getenv("ICP_FILING_NUMBER") ?: "京ICP备XXXXXXXX号"}\"")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"${(project.findProperty("supportEmail") as String?) ?: System.getenv("SUPPORT_EMAIL") ?: ""}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -50,6 +66,7 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField("String", "API_BASE_URL", "\"${resolveAppApiBaseUrl("http://10.0.2.2:3000", false)}\"")
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
@@ -59,6 +76,7 @@ android {
             }
         }
         release {
+            buildConfigField("String", "API_BASE_URL", "\"${resolveAppApiBaseUrl("https://api.example.invalid", true)}\"")
             // 开启 R8 与资源压缩（规格 8.3 包体积预算）
             isMinifyEnabled = true
             isShrinkResources = true

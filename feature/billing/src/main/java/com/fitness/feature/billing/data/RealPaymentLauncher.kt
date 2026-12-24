@@ -28,7 +28,7 @@ class RealPaymentLauncher @Inject constructor(
     private val wechatCallbackBus: WechatPayCallbackBus,
 ) : PaymentLauncher {
 
-    /** 等待微信客户端回调最长时长（默认 2 分钟），测试可调短。 */
+    /** 保留兼容字段：拉起后不再阻塞等待微信客户端回调，由 PaywallViewModel 立即轮询确认。 */
     var wechatCallbackTimeoutMs: Long = 120_000L
 
     override suspend fun launch(order: CreateOrderResponse): PaymentLaunchResult {
@@ -73,6 +73,8 @@ class RealPaymentLauncher @Inject constructor(
             sign = sign,
         )
 
+        // 每次拉起新支付前清理旧回调事件，防止上一笔 errCode 串到下一笔
+        wechatCallbackBus.clear()
         val sent = try {
             withContext(Dispatchers.Main) { wechatGateway.launchPay(params) }
         } catch (e: CancellationException) {
@@ -84,8 +86,8 @@ class RealPaymentLauncher @Inject constructor(
             return PaymentLaunchResult.Failed("未能拉起微信支付，请确认手机已安装微信客户端")
         }
 
-        // 等待回调（0/-1/-2 或超时都统一交回 ViewModel 走轮询 + /sync 确认，绝不本地改 tier）
-        wechatCallbackBus.awaitErrCode(wechatCallbackTimeoutMs)
+        // 规格 5.3：sendReq 成功后立即返回 Launched，交由 PaywallViewModel 立即开始 2s×5 轮询 + /sync；
+        // errCode（0/-1/-2）或异步回调绝不直接修改本地会员档位。
         return PaymentLaunchResult.Launched
     }
 

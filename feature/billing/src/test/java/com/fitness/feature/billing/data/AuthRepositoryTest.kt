@@ -49,6 +49,31 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun `登录返回 PRO 权益写入 EntitlementCache 已过期或 FREE 则写 Free`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val cache = com.fitness.core.database.entitlement.SharedPreferencesEntitlementCache(context)
+        cache.clear()
+        val futureIso = java.time.Instant.now().plusSeconds(7 * 86400).toString()
+        val api = object : AuthApi {
+            override suspend fun wechatLogin(body: WechatLoginRequest) = smsLogin(SmsLoginRequest("", ""))
+            override suspend fun sendSmsCode(body: SmsSendRequest) = SmsSendResponseDto(true, 300, 60, null)
+            override suspend fun smsLogin(body: SmsLoginRequest) = AuthResponseDto(
+                accessToken = "tok", refreshToken = "ref",
+                user = AuthUserDto(id = 1L, nickname = "u", phone = body.phone),
+                entitlement = if (body.phone.endsWith("1")) EntitlementDto("PRO", futureIso) else EntitlementDto("FREE", null),
+            )
+        }
+        val repo = AuthRepositoryImpl(context, api, InMemoryTokenStore(), cache)
+        assertTrue(repo.loginWithSms("13800000001", "123456").isSuccess)
+        assertEquals(com.fitness.core.database.entitlement.Tier.PRO, cache.currentSnapshot().tier)
+        assertTrue(cache.currentSnapshot().validUntilEpochMs != null)
+
+        assertTrue(repo.loginWithSms("13800000002", "123456").isSuccess)
+        assertEquals(com.fitness.core.database.entitlement.Tier.FREE, cache.currentSnapshot().tier)
+        assertEquals(null, cache.currentSnapshot().validUntilEpochMs)
+    }
+
+    @Test
     fun `短信登录保存 token 并更新 AuthState，重启后可恢复登录态，登出清空`() = runTest {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         val tokenStore = InMemoryTokenStore()

@@ -34,6 +34,13 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- 微信授权登录回调入口（包名固定 com.fitness.mvp.wxapi） -->
+        <activity
+            android:name="com.fitness.mvp.wxapi.WXEntryActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 
 </manifest>

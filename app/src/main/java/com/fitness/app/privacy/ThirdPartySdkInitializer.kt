@@ -2,7 +2,7 @@ package com.fitness.app.privacy
 
 import android.content.Context
 import com.fitness.core.ui.privacy.SdkInitializer
-import com.tencent.mm.opensdk.openapi.WXAPIFactory
+import com.fitness.core.network.auth.WechatOpenSdkFactory
 
 /**
  * 第三方 SDK 初始化实现：仅在 [com.fitness.core.ui.privacy.PrivacyConsentGate] 判定已同意后调用。
@@ -16,7 +16,7 @@ class ThirdPartySdkInitializer(
 ) : SdkInitializer {
     override fun initialize() {
         runCatching {
-            WXAPIFactory.createWXAPI(context.applicationContext, null, false)
+            WechatOpenSdkFactory.obtain(context.applicationContext)
         }
     }
 }

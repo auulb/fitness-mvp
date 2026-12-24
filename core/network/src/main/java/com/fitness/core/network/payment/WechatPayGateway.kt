@@ -29,21 +29,9 @@ interface WechatPayGateway {
 class DefaultWechatPayGateway @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : WechatPayGateway {
-    @Volatile
-    private var wxApi: IWXAPI? = null
-
-    /** 懒初始化：绝不在 Application.onCreate 创建 IWXAPI，只在真正发起支付/检查安装时按需创建。 */
-    private fun obtainApi(appId: String? = null): IWXAPI {
-        wxApi?.let { return it }
-        return synchronized(this) {
-            wxApi ?: WXAPIFactory.createWXAPI(context.applicationContext, appId, false).also { created ->
-                if (!appId.isNullOrBlank()) {
-                    created.registerApp(appId)
-                }
-                wxApi = created
-            }
-        }
-    }
+    /** 懒初始化：统一走 WechatOpenSdkFactory 共享实例，绝不在 Application.onCreate 创建。 */
+    private fun obtainApi(appId: String? = null): IWXAPI =
+        com.fitness.core.network.auth.WechatOpenSdkFactory.obtain(context.applicationContext, appId)
 
     override fun isWechatInstalled(): Boolean = try {
         obtainApi().isWXAppInstalled

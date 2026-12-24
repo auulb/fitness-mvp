@@ -9,7 +9,7 @@ import com.tencent.mm.opensdk.modelbase.BaseReq
 import com.tencent.mm.opensdk.modelbase.BaseResp
 import com.tencent.mm.opensdk.openapi.IWXAPI
 import com.tencent.mm.opensdk.openapi.IWXAPIEventHandler
-import com.tencent.mm.opensdk.openapi.WXAPIFactory
+import com.fitness.core.network.auth.WechatOpenSdkFactory
 
 /**
  * 微信 App 支付回调入口 Activity。
@@ -19,7 +19,7 @@ import com.tencent.mm.opensdk.openapi.WXAPIFactory
 class WXPayEntryActivity : Activity(), IWXAPIEventHandler {
 
     private val api: IWXAPI by lazy(LazyThreadSafetyMode.NONE) {
-        WXAPIFactory.createWXAPI(this, null, false)
+        WechatOpenSdkFactory.obtain(applicationContext)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
