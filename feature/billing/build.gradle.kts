@@ -15,6 +15,12 @@ android {
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
+        // 备案号可通过 -PicpFilingNumber=京ICP备... 覆盖；上线前由 CI/env 注入真实备案号
+        buildConfigField(
+            "String",
+            "ICP_FILING_NUMBER",
+            "\"${providers.gradleProperty("icpFilingNumber").getOrElse("京ICP备XXXXXXXX号")}\"",
+        )
     }
 
     compileOptions {
@@ -24,6 +30,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

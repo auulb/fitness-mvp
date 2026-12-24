@@ -12,10 +12,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -36,6 +42,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.core.ui.theme.FitnessAccent
 import com.fitness.core.ui.theme.FitnessMaxAccent
+import com.fitness.feature.billing.BuildConfig
 import com.fitness.feature.billing.data.BillingProduct
 
 @Composable
@@ -45,18 +52,23 @@ fun ProfileScreen(
     onUpgradeClick: () -> Unit = {},
     onMyOrdersClick: () -> Unit = {},
     onOfflineCacheClick: () -> Unit = {},
+    onPrivacyPolicyClick: () -> Unit = {},
+    onAccountDeactivated: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
+    accountViewModel: AccountViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val accountState by accountViewModel.uiState.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     var showLoginSheet by rememberSaveable { mutableStateOf(false) }
+    var showDeactivateDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.refreshAuthState() }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                is ProfileEvent.Toast -> android.widget.Toast.makeText(context, event.message, android.widget.Toast.LENGTH_SHORT).show()
+                is ProfileEvent.Toast -> Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -71,6 +83,8 @@ fun ProfileScreen(
         onUpgradeClick = onUpgradeClick,
         onMyOrdersClick = onMyOrdersClick,
         onOfflineCacheClick = onOfflineCacheClick,
+        onPrivacyPolicyClick = onPrivacyPolicyClick,
+        onAccountDeactivateClick = { showDeactivateDialog = true },
     )
 
     if (showLoginSheet) {
@@ -80,6 +94,23 @@ fun ProfileScreen(
                 showLoginSheet = false
                 viewModel.refreshAuthState()
             },
+        )
+    }
+
+    if (showDeactivateDialog) {
+        DeactivateAccountDialog(
+            isDeactivating = accountState.isDeactivating,
+            errorMessage = accountState.errorMessage,
+            onConfirm = {
+                accountViewModel.deactivateAccount(
+                    onDeactivated = {
+                        showDeactivateDialog = false
+                        Toast.makeText(context, "账号已注销", Toast.LENGTH_SHORT).show()
+                        onAccountDeactivated()
+                    },
+                )
+            },
+            onDismiss = { if (!accountState.isDeactivating) showDeactivateDialog = false },
         )
     }
 }
@@ -95,6 +126,8 @@ fun ProfileContent(
     onUpgradeClick: () -> Unit = {},
     onMyOrdersClick: () -> Unit = {},
     onOfflineCacheClick: () -> Unit = {},
+    onPrivacyPolicyClick: () -> Unit = {},
+    onAccountDeactivateClick: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -216,7 +249,190 @@ fun ProfileContent(
         ) {
             Text("企业团体采购 / 企业合作 →")
         }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        ComplianceSettingsCard(
+            onPrivacyPolicyClick = onPrivacyPolicyClick,
+            onAccountDeactivateClick = onAccountDeactivateClick,
+        )
+
+        Text(
+            text = "关于 / 设置 · 备案号见上方「关于与备案号」",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
     }
+}
+
+@Composable
+private fun ComplianceSettingsCard(
+    onPrivacyPolicyClick: () -> Unit,
+    onAccountDeactivateClick: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("profile_settings_card"),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(
+                "设置与关于",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            SettingsRow(
+                title = "隐私政策与第三方 SDK 清单",
+                tag = "settings_privacy_policy",
+                onClick = onPrivacyPolicyClick,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            SettingsRow(
+                title = "关于与备案号",
+                tag = "settings_about",
+                onClick = { showAbout = true },
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            SettingsRow(
+                title = "清除缓存",
+                tag = "settings_clear_cache",
+                onClick = {
+                    runCatching {
+                        context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                        context.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                    }
+                    Toast.makeText(context, "缓存已清理", Toast.LENGTH_SHORT).show()
+                },
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            SettingsRow(
+                title = "账号注销",
+                tag = "settings_deactivate_account",
+                onClick = onAccountDeactivateClick,
+            )
+        }
+    }
+
+    if (showAbout) {
+        val versionName = rememberAppVersionName()
+        AlertDialog(
+            onDismissRequest = { showAbout = false },
+            modifier = Modifier.testTag("about_dialog"),
+            title = { Text("关于健身计划") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("版本号：$versionName")
+                    Text("开发者：健身计划团队（自营会员制训练工具）", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = BuildConfig.ICP_FILING_NUMBER,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = FitnessAccent,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                        ),
+                        modifier = Modifier
+                            .clickable {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://beian.miit.gov.cn"),
+                                )
+                                try {
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "无法打开备案查询页面，请稍后再试", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .testTag("icp_filing_link"),
+                    )
+                    Text("（点击备案号前往工信部备案系统查询）", style = MaterialTheme.typography.labelSmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAbout = false }) { Text("关闭") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun rememberAppVersionName(): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull() ?: "0.1.0"
+}
+
+@Composable
+private fun SettingsRow(title: String, tag: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(16.dp)
+            .testTag(tag),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontWeight = FontWeight.Medium)
+        Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun DeactivateAccountDialog(
+    isDeactivating: Boolean,
+    errorMessage: String?,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var checked by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("deactivate_confirm_dialog"),
+        title = { Text("确认注销账号") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "注销将删除云端训练记录并解绑手机号与微信，本地设备数据（含本地打卡记录、草稿与个性化缓存）一并清除，不可恢复。",
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable(enabled = !isDeactivating) { checked = !checked },
+                ) {
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { if (!isDeactivating) checked = it },
+                        modifier = Modifier.testTag("deactivate_ack_checkbox"),
+                    )
+                    Text("我已了解上述后果，确认注销", style = MaterialTheme.typography.bodyMedium)
+                }
+                if (errorMessage != null) {
+                    Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                if (isDeactivating) {
+                    Text("正在注销，请稍候…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = checked && !isDeactivating,
+                modifier = Modifier.testTag("confirm_deactivate_button"),
+            ) {
+                Text(if (isDeactivating) "注销中…" else "确认注销")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isDeactivating) { Text("取消") }
+        },
+    )
 }
 
 @Composable

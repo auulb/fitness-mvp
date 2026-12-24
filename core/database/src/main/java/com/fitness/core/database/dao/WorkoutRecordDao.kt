@@ -43,4 +43,8 @@ interface WorkoutRecordDao {
     /** T04：云端确认后批量标记已同步（isSynced 与兼容字段 uploadedToCloud 同步置真）。 */
     @Query("UPDATE workout_records SET isSynced = 1, uploadedToCloud = 1 WHERE clientUuid IN (:clientUuids)")
     suspend fun markSyncedByClientUuids(clientUuids: List<String>): Int
+
+    /** T10：账号注销时清空本地打卡记录（不改表结构/版本，预置种子表不动）。 */
+    @Query("DELETE FROM workout_records")
+    suspend fun deleteAll()
 }

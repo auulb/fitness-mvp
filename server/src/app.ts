@@ -203,6 +203,32 @@ export function createApp(options: CreateAppOptions = {}) {
     const orders = await orderService.listOrdersForUser(c.get('userId'));
     return c.json({ orders });
   });
+  meGroup.post('/deactivate', async (c) => {
+    const userId = c.get('userId');
+    await sql.begin(async (tx) => {
+      await tx`
+        UPDATE users
+        SET deactivated_at = now(),
+            wechat_openid = NULL,
+            phone = NULL,
+            nickname = '已注销用户'
+        WHERE id = ${userId} AND deactivated_at IS NULL
+      `;
+      await tx`DELETE FROM workout_records WHERE user_id = ${userId}`;
+      await tx`
+        UPDATE user_entitlements
+        SET tier = 'FREE', valid_until = NULL, updated_at = now()
+        WHERE user_id = ${userId}
+      `;
+      await tx`
+        UPDATE orders
+        SET status = 'CLOSED', closed_at = now(), updated_at = now()
+        WHERE user_id = ${userId} AND status IN ('CREATED', 'PAYING')
+      `;
+    });
+    logger.info({ userId }, 'account_deactivated');
+    return c.json({ ok: true, message: '账号已注销' });
+  });
   app.route('/api/v1/me', meGroup);
 
   const workoutGroup = new Hono<{ Variables: AuthVariables }>();
