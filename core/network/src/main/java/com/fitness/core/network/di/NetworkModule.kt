@@ -2,6 +2,7 @@ package com.fitness.core.network.di
 
 import com.fitness.core.network.BuildConfig
 import com.fitness.core.network.api.BillingApi
+import com.fitness.core.network.api.EnterpriseApi
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
 import dagger.Provides
@@ -55,4 +56,9 @@ object NetworkModule {
     @Singleton
     fun provideBillingApi(retrofit: Retrofit): BillingApi =
         retrofit.create(BillingApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideEnterpriseApi(retrofit: Retrofit): EnterpriseApi =
+        retrofit.create(EnterpriseApi::class.java)
 }

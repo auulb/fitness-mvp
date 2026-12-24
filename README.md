@@ -46,6 +46,30 @@ npm test           # 默认连接独立测试库 fitness_test_t01（可用 TEST_
 }
 ```
 
+### `POST /api/v1/enterprise/leads` 企业咨询线索契约（规格 6.2、9.2、11.2）
+
+公开接口（无鉴权、有限流），迁移文件 `server/migrations/002_enterprise_leads.sql`（建表 `enterprise_leads` 与 `webhook_deliveries`）。
+
+- 请求 JSON：
+  - `company_name`：必填，去首尾空格后 2–60 字（入库为去空格后的值）。
+  - `contact_name`：必填，1–30 字。
+  - `contact_info`：必填，5–40 字；若前 11 位为纯数字则整体须满足 `^1[3-9]\d{9}$`（微信号等不满足 11 位纯数字前缀的按 5–40 长度校验）。
+  - `headcount_range`：必填枚举 `20-50 | 50-200 | 200-500 | 500+`。
+  - `notes`：选填，≤500 字（空串按 `NULL` 存储）。
+  - `captchaToken`：选填，人机验证令牌。
+- 成功响应：`201 { "lead_id": 123, "message": "提交成功，顾问将在 1 个工作日内联系您", "captchaRequired": false }`。
+- 校验失败：`400 { "error": "<中文原因>", "field": "<字段名>" }`。
+- 防刷规则：
+  - IP 取 `x-forwarded-for` 首段（兜底 `x-real-ip` / `127.0.0.1`）；同一 IP 60 秒内最多 1 次成功落库提交，超限返回 `429 { "error": "已收到提交，请勿重复操作", "message": "已收到提交，请勿重复操作" }`。
+  - 同一 `contact_info` 在 24 小时内若 `company_name` / `contact_name` / `headcount_range` / `notes` 完全一致，直接返回首次的 `lead_id`（201），不新增行、不重复推群（通过事务咨询锁 + 条件查询保证并发安全，不阻塞 24h 后的正常再咨询）。
+  - 同一 IP 近 24 小时已有 ≥3 条线索（本次为第 4 次及以上）时响应 `captchaRequired: true`；设置 `ENTERPRISE_CAPTCHA_ENABLED=true` 后强制校验 `captchaToken`（默认要求非空，可通过 `createApp({ verifyCaptcha })` 注入滑块/图形验证码核验钩子）。
+- 企微 Webhook 异步投递（`server/src/modules/enterprise/deliveries.ts`）：
+  - 环境变量 `WECOM_WEBHOOK_URL`（测试或调用方可通过 `createApp({ wecomWebhookUrl })` 覆盖，覆盖值优先于环境变量）。
+  - **未配置（空字符串）时的明确行为**：不发起任何外部网络请求，后台异步将对应 `webhook_deliveries.delivered_at` 置为当前时间、`last_error = NULL` 并记录 `wecom_webhook_not_configured_marked_delivered` 日志（视为本地未接入企微、无需外发）。
+  - 配置了 URL 时：事务提交后立即返回 201（后台 `setImmediate` 触发首次投递，绝不 await 企微网络）；POST Markdown 消息（`msgtype: "markdown"`，含规格 6.2 模板），请求超时 `AbortSignal.timeout(5000)`。仅 HTTP 2xx 且响应 JSON `errcode === 0` 判成功。
+  - 失败（网络错误、超时、非 2xx 或 `errcode !== 0`）记录 `last_error`，按 **1m / 5m / 15m** 排定 `next_retry_at`（即初始尝试失败后重试 3 次，共最多 4 次尝试，`attempt_count` 达 4 后停止重试并打 ERROR 日志、触发 `onExhausted` 告警钩子）。
+  - `src/index.ts` 启动时开启 10 秒周期定时器调用 `processDueDeliveries()` 扫描数据库到期任务（进程重启后自动从未完成的 `webhook_deliveries` 恢复）；测试可直接调用公开的 `createEnterpriseDeliveryService({ sql, webhookUrl }).processDueDeliveries(now)` 注入时间驱动，无需 sleep。
+
 ### 后端代码结构（后续票据扩展位置）
 - 入口：`server/src/index.ts`（启动先跑迁移，再 `@hono/node-server` 监听；`SIGINT/SIGTERM` 优雅退出）。
 - Hono 应用装配：`server/src/app.ts`（`createApp()`，测试用 `app.fetch` 直接测 HTTP 接缝）。
@@ -94,7 +118,7 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
 | `:feature:home` | `feature/home/` · `com.fitness.feature.home` | `HomeScreen(onNavigateToProfile)` 占位 |
 | `:feature:workout` | `feature/workout/` · `com.fitness.feature.workout` | `WorkoutScreen()` 占位 |
 | `:feature:billing` | `feature/billing/` · `com.fitness.feature.billing` | `BillingRepository` / `BillingRepositoryImpl`、`FALLBACK_BILLING_PRODUCTS`、`BillingRepositoryModule`、`ProfileViewModel`、`ProfileScreen`（文件：`feature/billing/src/main/java/com/fitness/feature/billing/ui/ProfileScreen.kt`，显示四档价格卡片及兜底「本地缓存价格」横幅） |
-| `:feature:enterprise` | `feature/enterprise/` · `com.fitness.feature.enterprise` | `EnterpriseScreen(onBack)` 占位 |
+| `:feature:enterprise` | `feature/enterprise/` · `com.fitness.feature.enterprise` | `EnterpriseInquiryScreen(onBack, viewModel)`（`EnterpriseScreen(onBack)` 直接委托给它，`FitnessApp` 路由 `"enterprise"` 无需改动）；`EnterpriseViewModel`（表单校验、防重复提交、失败保留表单可重试、成功清空展示 `lead_id` 回执） |
 | `:engine:rust` | `engine/rust/`（Gradle projectDir 映射）· `com.fitness.engine.rust` | Android library 空壳，`RustEngineBridge` 占位，已配 JNA `aar` 依赖供 UniFFI 使用 |
 
 ### `gradle/libs.versions.toml` 常用 alias（后续直接用 `libs.*`，不要写死版本）
