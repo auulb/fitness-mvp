@@ -28,6 +28,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fitness.feature.billing.ui.LoginSheet
+import com.fitness.feature.billing.ui.OrdersScreen
 import com.fitness.feature.billing.ui.PaywallSheet
 import com.fitness.feature.billing.ui.ProfileScreen
 import com.fitness.feature.enterprise.EnterpriseScreen
@@ -45,6 +46,7 @@ object FitnessRoutes {
     const val EXERCISE_LIBRARY = "exercise_library"
     const val PROFILE = "profile"
     const val ENTERPRISE = "enterprise"
+    const val MY_ORDERS = "my_orders"
 
     const val PLAN_DETAIL = "plan_detail"
     const val ARG_PLAN_ID = "planId"
@@ -192,8 +194,12 @@ fun FitnessApp() {
                 ProfileScreen(
                     onEnterpriseClick = { navController.navigate(FitnessRoutes.ENTERPRISE) },
                     onUpgradeClick = onShowPaywall,
-                    // T06：「我的订单」列表页挂载点，可将此回调替换为导航到订单列表路由
-                    onMyOrdersClick = {},
+                    onMyOrdersClick = { navController.navigate(FitnessRoutes.MY_ORDERS) },
+                )
+            }
+            composable(FitnessRoutes.MY_ORDERS) {
+                OrdersScreen(
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(FitnessRoutes.ENTERPRISE) {

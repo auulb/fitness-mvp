@@ -5,6 +5,10 @@ import type { AuthVariables } from '../auth/middleware';
 import type { Clock } from './clock';
 import type { OrderService } from './service';
 import type { PaymentChannel } from './types';
+import { logger } from '../../logger';
+import { parseAlipayFormBody, type AlipayCallbackVerifier } from './alipay-gateway';
+import type { WechatCallbackVerifier } from './wechat-gateway';
+import { createPaymentAlertNotifier, type PaymentAlertHook } from './payment-config';
 
 const createOrderBodySchema = z.object({
   productCode: z.enum(['PRO_MONTH', 'PRO_YEAR', 'MAX_MONTH', 'MAX_YEAR']),
@@ -70,14 +74,128 @@ export interface PublicCallbackRouteOptions {
   orderService: OrderService;
   clock: Clock;
   enableSandboxPay: boolean;
+  /** T06：注入微信 V3 验签/解密器后才挂载 /wechat-pay（未配置密钥时 404 安全关闭） */
+  wechatCallbackVerifier?: WechatCallbackVerifier;
+  /** T06：注入支付宝 RSA2 验签器后才挂载 /alipay（未配置公钥时 404 安全关闭） */
+  alipayCallbackVerifier?: AlipayCallbackVerifier;
+  alertWebhookUrl?: string;
+  alertHook?: PaymentAlertHook;
 }
 
 /**
  * 支付平台异步回调公开路由（无 JWT）：挂载于 /api/v1/callbacks。
- * T06 在此追加 /callbacks/wechat-pay（Wechatpay-Signature 验签）与 /callbacks/alipay（RSA2 验签，纯文本 success）。
+ * /wechat-pay：Wechatpay-Signature 验签 + AES-GCM 解密 + 核对 appid/mchid/金额 → { code: 'SUCCESS' }。
+ * /alipay：RSA2 验签 + 核对 app_id/seller_id/金额 + TRADE_SUCCESS|TRADE_FINISHED → 纯文本 success。
  */
 export function createPublicCallbackRoutes(options: PublicCallbackRouteOptions): Hono {
   const routes = new Hono();
+  const notifyAlert = createPaymentAlertNotifier({
+    webhookUrl: options.alertWebhookUrl,
+    alertHook: options.alertHook,
+  });
+
+  if (options.wechatCallbackVerifier) {
+    const verifier = options.wechatCallbackVerifier;
+    routes.post('/wechat-pay', async (c) => {
+      const rawBody = await c.req.text();
+      const verify = await verifier.verifyCallback(
+        {
+          timestamp: c.req.header('Wechatpay-Timestamp'),
+          nonce: c.req.header('Wechatpay-Nonce'),
+          signature: c.req.header('Wechatpay-Signature'),
+          serial: c.req.header('Wechatpay-Serial'),
+        },
+        rawBody,
+        options.clock.nowEpochMs(),
+      );
+      if (!verify.ok) {
+        notifyAlert({ channel: 'WECHAT', reason: verify.message, detail: 'verify_failed' });
+        return c.json({ code: 'FAIL', message: verify.message }, verify.status);
+      }
+      const { data } = verify;
+      if (data.tradeState !== 'SUCCESS') {
+        logger.warn({ outTradeNo: data.outTradeNo, tradeState: data.tradeState }, 'wechat_callback_non_success_state');
+        return c.json({ code: 'FAIL', message: `交易状态非支付成功: ${data.tradeState}` }, 400);
+      }
+      const rows = await options.sql<{ amount_fen: number }[]>`
+        SELECT amount_fen FROM orders WHERE out_trade_no = ${data.outTradeNo} LIMIT 1
+      `;
+      const orderRow = rows[0];
+      if (!orderRow) {
+        notifyAlert({ channel: 'WECHAT', reason: '订单不存在', outTradeNo: data.outTradeNo });
+        return c.json({ code: 'FAIL', message: '订单不存在' }, 404);
+      }
+      if (Number(orderRow.amount_fen) !== data.amountFen) {
+        notifyAlert({
+          channel: 'WECHAT',
+          reason: `支付金额不一致（渠道 ${data.amountFen} 分，订单 ${Number(orderRow.amount_fen)} 分）`,
+          outTradeNo: data.outTradeNo,
+        });
+        return c.json({ code: 'FAIL', message: '支付金额与订单金额不一致' }, 400);
+      }
+
+      const paidAtMs = data.successTime ? Date.parse(data.successTime) : options.clock.nowEpochMs();
+      const fulfill = await options.orderService.fulfillOrder(
+        data.outTradeNo,
+        data.transactionId || `wx_${data.outTradeNo}`,
+        Number.isNaN(paidAtMs) ? options.clock.nowEpochMs() : paidAtMs,
+        data.amountFen,
+      );
+      if (!fulfill.ok) {
+        notifyAlert({ channel: 'WECHAT', reason: `发货失败: ${fulfill.reason}`, outTradeNo: data.outTradeNo });
+        const status = fulfill.reason === 'NOT_FOUND' ? 404 : fulfill.reason === 'AMOUNT_MISMATCH' ? 400 : 409;
+        return c.json({ code: 'FAIL', message: `发货失败: ${fulfill.reason}` }, status);
+      }
+      return c.json({ code: 'SUCCESS' });
+    });
+  }
+
+  if (options.alipayCallbackVerifier) {
+    const verifier = options.alipayCallbackVerifier;
+    routes.post('/alipay', async (c) => {
+      // 直接读原始 text 解析，避免 parseBody 丢失重复参数/原始编码细节
+      const rawBody = await c.req.text();
+      const params = parseAlipayFormBody(rawBody);
+      const verify = verifier.verifyCallback(params);
+      if (!verify.ok) {
+        notifyAlert({ channel: 'ALIPAY', reason: verify.message, outTradeNo: params.out_trade_no });
+        return c.text('failure');
+      }
+      const { data } = verify;
+      if (data.tradeStatus !== 'TRADE_SUCCESS' && data.tradeStatus !== 'TRADE_FINISHED') {
+        logger.warn({ outTradeNo: data.outTradeNo, tradeStatus: data.tradeStatus }, 'alipay_callback_non_success_state');
+        return c.text('failure');
+      }
+      const rows = await options.sql<{ amount_fen: number }[]>`
+        SELECT amount_fen FROM orders WHERE out_trade_no = ${data.outTradeNo} LIMIT 1
+      `;
+      const orderRow = rows[0];
+      if (!orderRow) {
+        notifyAlert({ channel: 'ALIPAY', reason: '订单不存在', outTradeNo: data.outTradeNo });
+        return c.text('failure');
+      }
+      if (Number(orderRow.amount_fen) !== data.amountFen) {
+        notifyAlert({
+          channel: 'ALIPAY',
+          reason: `total_amount 与订单金额不一致（渠道 ${data.amountFen} 分，订单 ${Number(orderRow.amount_fen)} 分）`,
+          outTradeNo: data.outTradeNo,
+        });
+        return c.text('failure');
+      }
+
+      const fulfill = await options.orderService.fulfillOrder(
+        data.outTradeNo,
+        data.tradeNo || `ali_${data.outTradeNo}`,
+        options.clock.nowEpochMs(),
+        data.amountFen,
+      );
+      if (!fulfill.ok) {
+        notifyAlert({ channel: 'ALIPAY', reason: `发货失败: ${fulfill.reason}`, outTradeNo: data.outTradeNo });
+        return c.text('failure');
+      }
+      return c.text('success');
+    });
+  }
 
   if (options.enableSandboxPay) {
     routes.post('/sandbox', async (c) => {

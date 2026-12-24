@@ -8,6 +8,7 @@ import com.fitness.core.network.api.OrderApi
 import com.fitness.core.network.dto.CreateOrderRequest
 import com.fitness.core.network.dto.CreateOrderResponse
 import com.fitness.core.network.dto.MeEntitlementDto
+import com.fitness.core.network.dto.MyOrdersResponse
 import com.fitness.core.network.dto.OrderStatusDto
 import com.fitness.feature.billing.data.AuthRepository
 import com.fitness.feature.billing.data.AuthState
@@ -103,6 +104,8 @@ class PaywallViewModelTest {
             initialStatus = statusAfterSync
             return OrderStatusDto(outTradeNo = outTradeNo, status = statusAfterSync)
         }
+
+        override suspend fun listMyOrders(): MyOrdersResponse = MyOrdersResponse(emptyList())
     }
 
     private class FakePaymentLauncher : PaymentLauncher {

@@ -239,3 +239,55 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
 - **Profile「我的订单」入口（T06 挂订单列表页用）**：
   - `ProfileScreen` 新增参数 `onMyOrdersClick: () -> Unit = {}`（`feature/billing/.../ui/ProfileScreen.kt`，`MemberCard` 内 `testTag = "profile_my_orders_entry"` 按钮）。
   - `app/src/main/java/com/fitness/app/FitnessApp.kt` 中 `ProfileScreen(onMyOrdersClick = { /* T06 导航到订单列表页 */ })` 挂载点。
+
+
+---
+
+## 7. 微信/支付宝真实 App 支付、防掉单补偿与「我的订单」（T06）
+
+### 7.1 后端网关与环境变量开关
+
+- **真实网关实现**（均实现 T05 `PaymentGateway` 接口 `createOrder` / `queryOrder` / `closeOrder`，构造函数支持 `config.fetchImpl` 或第二位置参数注入 mock `fetch`，测试绝不发起真实支付外网请求）：
+  - `server/src/modules/billing/wechat-gateway.ts`：`WechatPaymentGateway`
+    - 下单 `POST /v3/pay/transactions/app`：`Authorization: WECHATPAY2-SHA256-RSA2048` 五行串商户私钥 RSA-SHA256 签名；二次签名 `appId\ntimeStamp\nnonceStr\nprepayId\n` 返回 `{ appId, partnerId, prepayId, packageValue: "Sign=WXPay", nonceStr, timeStamp, sign }`。
+    - 回调验签（`verifyCallback`）：校验 `Wechatpay-Timestamp` 在 ±5 分钟内 + `Wechatpay-Signature`（平台公钥 PEM，或由平台证书 `extractPublicKeyFromCertPem` 提取 X.509 公钥）+ APIv3 32 字节密钥 `aes-256-gcm` 解密 `resource.ciphertext`（auth tag 取密文末尾 16 字节）+ 核对 `appid`/`mchid`/`amount.total`/`trade_state === 'SUCCESS'`。
+    - 查单 `/v3/pay/transactions/out-trade-no/{out_trade_no}?mchid=...`：`SUCCESS`→`SUCCESS`、`NOTPAY`/`USERPAYING`→`NOTPAY`、`CLOSED`/`PAYERROR`/`REVOKED`→`CLOSED`；关单 `POST .../close` body `{ mchid }`。
+  - `server/src/modules/billing/alipay-gateway.ts`：`AlipayPaymentGateway`
+    - 下单组装 `alipay.trade.app.pay` 公共参数 + `biz_content`（`QUICK_MSECURITY_PAY`、`total_amount` 两位小数字符串、`timeout_express: '2h'`），排除 `sign` 按 ASCII 升序拼 `k=v` 后 RSA2（SHA256withRSA）签名并整体 URL 编码为 `payParams.orderString`。
+    - 回调验签（`verifyCallback` + `parseAlipayFormBody`）：路由直接 `await c.req.text()` 读原始 form 报文（`+` 转空格、`decodeURIComponent`），排除 `sign` 与 `sign_type` 后按解码值 ASCII 排序拼接，用 `ALIPAY_PUBLIC_KEY`（支持裸 base64 自动补 PEM 头尾）做 RSA2 验签；核对 `app_id`、可选 `seller_id`（配置 `ALIPAY_SELLER_ID` 时强校验）与 `total_amount`（`parseYuanToFen` 纯字符串解析元转分，拒绝 `25.005` 三位小数，不用浮点乘法）。
+    - 查单 `alipay.trade.query`（`TRADE_SUCCESS`/`TRADE_FINISHED`→`SUCCESS` 并带元转分金额，`WAIT_BUYER_PAY`→`NOTPAY`，`TRADE_CLOSED`→`CLOSED`）、关单 `alipay.trade.close`（非 `10000` 抛错）。
+- **私钥/公钥读取**：`WECHAT_PRIVATE_KEY` / `ALIPAY_PRIVATE_KEY` / `WECHAT_PLATFORM_PUBLIC_KEY` / `ALIPAY_PUBLIC_KEY` 支持 PEM 字符串（支持 `\n` 转义），也可用对应 `_PATH`（`WECHAT_PRIVATE_KEY_PATH`、`ALIPAY_PRIVATE_KEY_PATH` 等）从文件读取；微信平台证书可用 `WECHAT_PLATFORM_CERT` 或 `WECHAT_PLATFORM_CERT_PATH` 自动提取公钥。完整键列表见 `server/.env.example`。
+- **启用与回落策略**：
+  - `createApp` 按 `paymentEnv`（默认 `process.env`）检查配置完整性：微信需 `WECHAT_APP_ID`、`WECHAT_MCH_ID`、`WECHAT_MCH_SERIAL_NO`、`WECHAT_PRIVATE_KEY(_PATH)`、`WECHAT_APIV3_KEY`（32 字节）、`WECHAT_PLATFORM_PUBLIC_KEY(_PATH)`（或 `WECHAT_PLATFORM_CERT(_PATH)`）、`WECHAT_NOTIFY_URL` 齐全才构造 `WechatPaymentGateway`；支付宝需 `ALIPAY_APP_ID`、`ALIPAY_PRIVATE_KEY(_PATH)`、`ALIPAY_PUBLIC_KEY(_PATH)`、`ALIPAY_NOTIFY_URL` 齐全（`ALIPAY_SELLER_ID` 可选）才构造 `AlipayPaymentGateway`。`createApp({ paymentGateways })` 显式注入优先于 env 自动装配。
+  - **回调公开路由安全开关**：`POST /api/v1/callbacks/wechat-pay` 与 `/alipay` 始终挂在 JWT 保护之外，但**仅在解析到对应真实网关/显式注入 `wechatCallbackVerifier`/`alipayCallbackVerifier` 时才注册**，未配置密钥时请求返回 404（绝不裸奔）。沙箱 `/callbacks/sandbox` 仍受 `ENABLE_SANDBOX_PAY` 控制。
+  - **未配置通道回落**：`OrderService.resolveGateway` 顺序为 `paymentGateways[channel]` → `paymentGateway` → `SandboxPaymentGateway`；非生产未配置的通道回退沙箱网关且响应 `sandboxEnabled: true`（真实网关下单时 `sandboxEnabled` 返回 `false`）。生产环境（`NODE_ENV=production` 默认 `enableSandboxPay: false`）沙箱 mark-paid/callback 路由均不挂载，无法通过沙箱伪造到账（fail-closed）。
+- **回调结果与告警**：微信成功 HTTP 200 `{ "code": "SUCCESS" }`（重复回调幂等不叠加时长）；失败返回非 200（400/401/404/409）+ `{ code: "FAIL", message }` 并 `logger.error` + 触发告警。支付宝成功 HTTP 200 `text/plain` 纯文本 `success`；`WAIT_BUYER_PAY`、验签失败、金额/app_id/seller_id 不符均返回 `failure` 且不发货。告警钩子：`PAYMENT_ALERT_WEBHOOK_URL`（企微机器人 text 兼容 JSON POST，异步不阻塞应答）与 `alertHook`（测试/自定义注入，经 `alertHook` 同步调用且异常隔离）。
+
+### 7.2 防掉单补偿与「我的订单」API
+
+- `OrderService.reconcileStuckPayingOrders()`：扫描 2–48 小时前仍为 `PAYING` 的订单（最多 200 条），带进程内防重入锁（并发调用直接返回 0 跳过）；统一走 `queryAndMaybeFulfill`：**先 `queryOrder`**，`SUCCESS` 走 `fulfillOrder` 幂等发货，`NOTPAY` 且订单创建已满 2h 先调 `gateway.closeOrder` 成功后再将本地置 `CLOSED`（`closeOrder` 失败保留原状态下次重试），provider 已 `CLOSED` 同步置本地 `CLOSED`。该 2h 超时「先查后关」逻辑在 `/sync` 主动查单中同样生效（不足 2h 的 `NOTPAY` 绝不关单）。
+- `server/src/index.ts` 启动时创建共享 `OrderService` 并注册每日定时器 `setInterval(..., 24h)`（`.unref()`，进程退出前 `clearInterval`）调用 `reconcileStuckPayingOrders()`。`/me/entitlement` 保持 T05 的 48h 内 PAYING 订单异步查单补偿（并发去重、不阻塞接口返回）。
+- `GET /api/v1/me/orders`（JWT 保护）：返回 `{ "orders": [...] }`，仅当前登录用户订单，按 `created_at DESC, id DESC` 排序，元素字段与 `OrderDto` 一致（`outTradeNo, productCode, planTier, durationDays, amountFen, channel, status, transactionId, paidAt, fulfilledAt, createdAt`）。
+
+### 7.3 安卓 SDK 接入与回调/订单页
+
+- **SDK 依赖方式**（`gradle/libs.versions.toml` 末尾仅追加 alias，`core/network/build.gradle.kts` 引用）：
+  - 微信官方 OpenSDK `com.tencent.mm.opensdk:wechat-sdk-android:6.8.34`（Maven Central / 阿里云 central 均有 AAR，用 `api` 暴露给 `:app` 供 `wxapi` 入口继承 `IWXAPIEventHandler`）。封装在 `com.fitness.core.network.payment.WechatPayGateway`（默认实现 `DefaultWechatPayGateway`），**懒初始化 `WXAPIFactory.createWXAPI`**（只在首次支付/查询安装时创建并 `registerApp`，绝不在 `Application.onCreate` 初始化）。
+  - 支付宝官方 SDK `com.alipay.sdk:alipaysdk-android:15.8.17`（Maven Central / 阿里云 central AAR 已验证可直接拉取，已直接接入，无需反射兜底）。桥接口 `AlipaySdkGateway`（`payV2(orderString)`）+ 默认实现 `DefaultAlipaySdkGateway`（懒注册 Activity 生命周期追踪获取当前前台 Activity 后 `PayTask(activity).payV2(orderString, true)`，由 launcher 在 `Dispatchers.IO` 调用）。Hilt 绑定集中在 `core/network/.../di/PaymentBridgeModule.kt`。
+  - `app/src/main/AndroidManifest.xml` 已声明 `com.tencent.mm` 与支付宝包名 `<queries>`，并注册 `com.fitness.mvp.wxapi.WXPayEntryActivity`（`exported="true"`、`launchMode="singleTop"`、透明主题）。
+- **`WXPayEntryActivity` 与回调总线**：位于 `app/src/main/java/com/fitness/mvp/wxapi/WXPayEntryActivity.kt`（包名 `com.fitness.mvp.wxapi`，对应正式 `applicationId = com.fitness.mvp`；注意 debug 构建带 `.debug` applicationId 后缀，微信开放平台登记的包名/签名需与安装包一致）。`onResp` 调 `dispatchWechatPayResp(resp, WechatPayCallbackBus.shared)`（仅处理 `PayResp`，非 `PayResp` 忽略）后 `finish()`；`onReq` 空实现。`WechatPayCallbackBus` 单例内部用 `Channel.UNLIMITED` 缓冲 `errCode`（避免 `sendReq` 后立即回调而订阅者尚未挂起导致丢帧），Hilt 注入的也是同一个 `.shared` 实例。
+- **`RealPaymentLauncher`**（`feature/billing/.../data/RealPaymentLauncher.kt`，已在 `BillingRepositoryModule` 绑定替换 `SandboxPaymentLauncher`）：
+  - `payParams.sandbox == true` 或沙箱标记且无真实参数时委托构造注入的 `SandboxPaymentLauncher`；真实 `WECHAT` 拉起后挂起等待 `WechatPayCallbackBus`（默认超时 2 分钟，`wechatCallbackTimeoutMs` 可调），`ALIPAY` 调 `payV2`。
+  - 类本身**不注入也不持有 `EntitlementCache`**：微信 `errCode` 为 `0/-1/-2` 或超时、支付宝 `9000/6001` 均只返回 `PaymentLaunchResult.Launched` 交给 `PaywallViewModel` 轮询 + `/sync` 确认（只有 `sendReq` 返回 false、参数缺失或 SDK 抛异常才返回 `Failed`）。
+- **`OrdersScreen` 与 `FitnessApp.kt` 改动位置**：
+  - `OrdersScreen` / `OrdersViewModel` / 纯格式化助手（`ui/OrdersScreen.kt`、`OrdersViewModel.kt`、`OrderFormatters.kt`）：从 `OrderApi.listMyOrders()`（`GET api/v1/me/orders`，`OrderStatusDto` 追加默认可选字段 `productCode/transactionId/createdAt`）拉历史订单卡片（套餐名如 `Pro 年卡`、分转元 `¥158.00`、渠道、中文状态标签、本地时间）；非终态（非 `FULFILLED/CLOSED/REFUNDED`）显示「同步订单状态」按钮调 `/sync` 并刷新列表，若状态为 `FULFILLED` 则 `entitlementSyncer.refreshFromServer()` 并提示「会员权益已到账」。
+  - `FitnessApp.kt` 仅改 3 处：① `FitnessRoutes` 增加 `const val MY_ORDERS = "my_orders"`（外加顶部 `OrdersScreen` import）；② `ProfileScreen` 的 `onMyOrdersClick = { navController.navigate(FitnessRoutes.MY_ORDERS) }`（`ProfileScreen` 函数签名未动）；③ `NavHost` 在 `ENTERPRISE` 前新增 `composable(FitnessRoutes.MY_ORDERS)` 挂载 `OrdersScreen(onBack = { navController.popBackStack() })`。
+
+### 7.4 T06 测试接缝与独立测试库
+
+- 后端 `server/test/real-payments.test.ts`（固定独立库 `fitness_test_t06`，自跑迁移与 TRUNCATE 清理，新增 14 个用例；裸跑 `npm test` 不设 `TEST_DATABASE_URL` 全库 48 用例全过）：
+  1. 密码学/回调接缝：测试内 `crypto.generateKeyPairSync('rsa', 2048)` 独立生成商户与平台密钥对并用独立参考函数签名，验证微信 V3 商户请求签名与客户端二次签名、`PayResp`/回调 AES-GCM 解密验签发货与幂等重放、篡改 1 分/改单号/错误签名/超 5min 时间戳拒绝且不发货并触发告警；支付宝 RSA2 orderString 与表单签名验证、`TRADE_SUCCESS`/`TRADE_FINISHED` 返回 `success` 发货、`WAIT_BUYER_PAY`/`24.99`/`25.005`/错 `seller_id`/错 `app_id`/篡改签名均 `failure` 不发货；env 自动装配（含 `_PATH` 私钥文件）端到端打通；未配置密钥时回调路由 404。
+  2. 补偿接缝：provider `queryOrder` 返回 `SUCCESS` 本地 `PAYING` → `/sync` 变 `FULFILLED` 且只发一次（终态不再查单）；`NOTPAY` 超 2h 在 `/sync` 与 `reconcileStuckPayingOrders` 中均先 `query` 后 `close` 置 `CLOSED`，不足 2h 不关单；`GET /api/v1/me/orders` JWT 与倒序本人列表。
+- 安卓单测（新增 10 个用例，全套 `testDebugUnitTest` 66 个用例全过）：
+  - `:core:network` `WechatPayCallbackBusTest`（`dispatchWechatPayResp` 分发 `PayResp` `0`/`-2`/`-1` 进总线、非 `PayResp` 忽略）。
+  - `:feature:billing` `RealPaymentLauncherTest`（沙箱委托、errCode 0/-2/超时返回 `Launched`、`sendReq=false` 与参数缺失返回 `Failed`、支付宝 9000/6001 返回 `Launched`、异常 `Failed`，以及 `PaywallViewModel` 接缝：errCode=0 与 -2 服务端未确认时 tier 保持 `FREE`、仅服务端确认 `FULFILLED` 后解锁）与 `OrdersViewModelTest`（列表加载、同步刷新与提示、失败提示、金额/状态/套餐格式化）。

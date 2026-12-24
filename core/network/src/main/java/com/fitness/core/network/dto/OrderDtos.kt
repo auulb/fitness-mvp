@@ -38,6 +38,14 @@ data class OrderStatusDto(
     val paidAt: String? = null,
     val fulfilledAt: String? = null,
     val entitlement: MeEntitlementDto? = null,
+    val productCode: String = "",
+    val transactionId: String? = null,
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class MyOrdersResponse(
+    val orders: List<OrderStatusDto> = emptyList(),
 )
 
 @Serializable

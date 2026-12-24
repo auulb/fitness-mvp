@@ -20,6 +20,7 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ORDER_REUSE_WINDOW_MS = 30 * 60 * 1000;
 const BACKGROUND_COMPENSATION_WINDOW_MS = 48 * 60 * 60 * 1000;
+const PREPAY_EXPIRE_MS = 2 * 60 * 60 * 1000;
 
 export type FulfillResult =
   | { ok: true; alreadyFulfilled: boolean; entitlement: EntitlementDto }
@@ -71,6 +72,7 @@ export class OrderService {
   private readonly sandboxEnabled: boolean;
   private readonly inFlightSyncs = new Map<string, Promise<OrderRow>>();
   private readonly backgroundRunning = new Set<string>();
+  private reconcileRunning = false;
 
   constructor(options: OrderServiceOptions) {
     this.sql = options.sql;
@@ -224,8 +226,19 @@ export class OrderService {
       reused: txResult.kind === 'reused',
       order: rowToDto(latest),
       payParams: createResult.payParams,
-      sandboxEnabled: this.sandboxEnabled,
+      sandboxEnabled: gateway instanceof SandboxPaymentGateway && this.sandboxEnabled,
     };
+  }
+
+  /** 当前用户历史订单（按创建时间倒序），供「我的订单」页展示。 */
+  async listOrdersForUser(userId: number, limit = 200): Promise<OrderDto[]> {
+    const rows = await this.sql<OrderRow[]>`
+      SELECT * FROM orders
+      WHERE user_id = ${userId}
+      ORDER BY created_at DESC, id DESC
+      LIMIT ${limit}
+    `;
+    return rows.map(rowToDto);
   }
 
   async getOrderForUser(userId: number, outTradeNo: string): Promise<OrderDto | null> {
@@ -359,6 +372,21 @@ export class OrderService {
           if (!fulfill.ok) {
             logger.error({ outTradeNo, reason: fulfill.reason }, 'sync_fulfill_failed');
           }
+        } else if (order.status === 'PAYING' || order.status === 'CREATED') {
+          if (q.status === 'CLOSED') {
+            await this.markOrderClosed(outTradeNo);
+          } else if (q.status === 'NOTPAY') {
+            const createdMs = new Date(order.created_at).getTime();
+            if (this.clock.nowEpochMs() - createdMs >= PREPAY_EXPIRE_MS) {
+              // prepay_id 2 小时超时：必须先查单确认为 NOTPAY，再关单成功后才置本地 CLOSED
+              try {
+                await gateway.closeOrder(outTradeNo);
+                await this.markOrderClosed(outTradeNo);
+              } catch (closeErr) {
+                logger.error({ err: closeErr, outTradeNo }, 'close_expired_order_failed');
+              }
+            }
+          }
         }
       } catch (err) {
         logger.error({ err, outTradeNo }, 'sync_query_order_failed');
@@ -400,21 +428,39 @@ export class OrderService {
     return entitlement;
   }
 
-  /** 每日定时对账可调用：扫描 2–48 小时前仍为 PAYING 的订单主动查单（不在 createApp 内自动起 timer）。 */
-  async reconcileStuckPayingOrders(): Promise<number> {
-    const nowMs = this.clock.nowEpochMs();
-    const newerThan = new Date(nowMs - BACKGROUND_COMPENSATION_WINDOW_MS);
-    const olderThan = new Date(nowMs - 2 * 60 * 60 * 1000);
-    const rows = await this.sql<OrderRow[]>`
-      SELECT * FROM orders
-      WHERE status = 'PAYING' AND created_at >= ${newerThan} AND created_at <= ${olderThan}
-      ORDER BY created_at ASC
-      LIMIT 200
+  private async markOrderClosed(outTradeNo: string): Promise<void> {
+    const nowDate = new Date(this.clock.nowEpochMs());
+    await this.sql`
+      UPDATE orders
+      SET status = 'CLOSED', closed_at = ${nowDate}, updated_at = ${nowDate}
+      WHERE out_trade_no = ${outTradeNo} AND status IN ('CREATED', 'PAYING')
     `;
-    for (const row of rows) {
-      await this.queryAndMaybeFulfill(row);
+  }
+
+  /**
+   * 每日定时对账：扫描 2–48 小时前仍为 PAYING 的订单，先主动查单（SUCCESS 幂等发货，NOTPAY 超时关单置 CLOSED）。
+   * 防重入：上一轮未结束时并发调用直接跳过；不在 createApp 内自动起 timer（由 index.ts 起每日定时器）。
+   */
+  async reconcileStuckPayingOrders(): Promise<number> {
+    if (this.reconcileRunning) return 0;
+    this.reconcileRunning = true;
+    try {
+      const nowMs = this.clock.nowEpochMs();
+      const newerThan = new Date(nowMs - BACKGROUND_COMPENSATION_WINDOW_MS);
+      const olderThan = new Date(nowMs - PREPAY_EXPIRE_MS);
+      const rows = await this.sql<OrderRow[]>`
+        SELECT * FROM orders
+        WHERE status = 'PAYING' AND created_at >= ${newerThan} AND created_at <= ${olderThan}
+        ORDER BY created_at ASC
+        LIMIT 200
+      `;
+      for (const row of rows) {
+        await this.queryAndMaybeFulfill(row);
+      }
+      return rows.length;
+    } finally {
+      this.reconcileRunning = false;
     }
-    return rows.length;
   }
 }
 
