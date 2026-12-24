@@ -38,9 +38,18 @@ fun resolveNdkLinker(): File {
     val ndkDir = if (preferred.isDirectory) preferred else ndkRoot.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
         ?: preferred
     val prebuiltDir = File(ndkDir, "toolchains/llvm/prebuilt")
-    val hostPrebuilt = prebuiltDir.listFiles()?.firstOrNull { it.isDirectory && it.name.startsWith("darwin") }
-        ?: File(prebuiltDir, "darwin-x86_64")
-    return File(hostPrebuilt, "bin/aarch64-linux-android24-clang")
+    val osName = System.getProperty("os.name").lowercase()
+    val candidateDirs = when {
+        osName.contains("mac") -> listOf("darwin-arm64", "darwin-x86_64")
+        osName.contains("linux") -> listOf("linux-x86_64")
+        osName.contains("win") -> listOf("windows-x86_64")
+        else -> emptyList()
+    }
+    val hostPrebuilt = candidateDirs.map { File(prebuiltDir, it) }.firstOrNull { it.isDirectory }
+        ?: prebuiltDir.listFiles()?.firstOrNull { it.isDirectory }
+        ?: File(prebuiltDir, candidateDirs.firstOrNull() ?: "linux-x86_64")
+    val clangSuffix = if (osName.contains("win")) ".cmd" else ""
+    return File(hostPrebuilt, "bin/aarch64-linux-android24-clang$clangSuffix")
 }
 
 fun cargoEnv(): Map<String, String> {
