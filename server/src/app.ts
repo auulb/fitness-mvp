@@ -8,8 +8,16 @@ import { createEnterpriseRoutes } from './modules/enterprise/routes';
 import { createEnterpriseDeliveryService } from './modules/enterprise/deliveries';
 import { createAuthRoutes } from './modules/auth/routes';
 import { createAuthMiddleware, type AuthVariables } from './modules/auth/middleware';
-import { getUserEntitlement } from './modules/auth/service';
 import { createWorkoutSyncRoutes } from './modules/workout/routes';
+import { createClock, type Clock } from './modules/billing/clock';
+import type { PaymentGateway } from './modules/billing/gateway';
+import {
+  createOrderProtectedRoutes,
+  createPublicCallbackRoutes,
+  createSandboxDevRoutes,
+} from './modules/billing/routes';
+import { OrderService } from './modules/billing/service';
+import type { PaymentChannel } from './modules/billing/types';
 import { MockWechatAuthClient, HttpWechatAuthClient, type WechatAuthClient } from './modules/auth/wechat';
 import type { SmsSender } from './modules/auth/sms';
 import { DEFAULT_DEV_JWT_SECRET } from './modules/auth/tokens';
@@ -34,6 +42,14 @@ export interface CreateAppOptions {
   devAuthMock?: boolean;
   jwtSecret?: string;
   exposeSmsCodeInDev?: boolean;
+  /** T05：注入时钟（默认系统时钟；未传时回退复用 T04 的 options.now） */
+  clock?: Clock;
+  /** T05：测试或自定义单网关；T06 也可通过 paymentGateways 按渠道注入微信/支付宝网关 */
+  paymentGateway?: PaymentGateway;
+  /** T06 扩展点：按 WECHAT / ALIPAY 分发真实支付网关 */
+  paymentGateways?: Partial<Record<PaymentChannel, PaymentGateway>>;
+  /** 沙箱支付开关：默认非 production 开启，production 关闭（除非显式 true） */
+  enableSandboxPay?: boolean;
 }
 
 export function createApp(options: CreateAppOptions = {}) {
@@ -88,16 +104,56 @@ export function createApp(options: CreateAppOptions = {}) {
     }),
   );
 
-  // T04：Bearer JWT 保护的接口（T05 订单接口可复用 createAuthMiddleware 与 c.get('userId')）
+  // T05：沙箱支付开关（非 production 默认 true；NODE_ENV=production 默认 false 除非显式 true）
+  const enableSandboxPay =
+    options.enableSandboxPay ??
+    (process.env.ENABLE_SANDBOX_PAY !== undefined
+      ? process.env.ENABLE_SANDBOX_PAY === 'true'
+      : process.env.NODE_ENV !== 'production');
+
+  const clock = options.clock ?? createClock(options.now);
+  const orderService = new OrderService({
+    sql,
+    clock,
+    paymentGateway: options.paymentGateway,
+    paymentGateways: options.paymentGateways,
+    sandboxEnabled: enableSandboxPay,
+  });
+
+  // 公开回调与沙箱 dev 路由必须挂在 JWT protectedV1 之前，确保绝不套入 JWT 中间件
+  if (enableSandboxPay) {
+    app.route(
+      '/api/v1/callbacks',
+      createPublicCallbackRoutes({ sql, orderService, clock, enableSandboxPay }),
+    );
+    app.route(
+      '/api/v1/sandbox',
+      createSandboxDevRoutes({ sql, clock }),
+    );
+  }
+
+  // 按精确前缀分别挂载 JWT 保护的子路由，避免 /api/v1/* 通配中间件误伤 /callbacks/* 公开接口
   const authMiddleware = createAuthMiddleware({ sql, jwtSecret });
-  const protectedV1 = new Hono<{ Variables: AuthVariables }>();
-  protectedV1.use('*', authMiddleware);
-  protectedV1.get('/me/entitlement', async (c) => {
-    const entitlement = await getUserEntitlement(sql, c.get('userId'));
+  const meGroup = new Hono<{ Variables: AuthVariables }>();
+  meGroup.use('*', authMiddleware);
+  meGroup.get('/entitlement', async (c) => {
+    const entitlement = await orderService.getEntitlementWithCompensation(c.get('userId'));
     return c.json(entitlement);
   });
-  protectedV1.route('/workout-records', createWorkoutSyncRoutes(sql));
-  app.route('/api/v1', protectedV1);
+  app.route('/api/v1/me', meGroup);
+
+  const workoutGroup = new Hono<{ Variables: AuthVariables }>();
+  workoutGroup.use('*', authMiddleware);
+  workoutGroup.route('/', createWorkoutSyncRoutes(sql));
+  app.route('/api/v1/workout-records', workoutGroup);
+
+  const ordersGroup = new Hono<{ Variables: AuthVariables }>();
+  ordersGroup.use('*', authMiddleware);
+  ordersGroup.route(
+    '/',
+    createOrderProtectedRoutes({ orderService, enableSandboxPay }),
+  );
+  app.route('/api/v1/orders', ordersGroup);
 
   if (options.startRetryWorker) {
     const timer = setInterval(() => {

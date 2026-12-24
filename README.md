@@ -142,7 +142,7 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
 
 - **预置数据**：`core/database/src/main/assets/seed/exercises.json`（80 个动作，`id` 1..80，前 40 个 `is_free=true`；`body_part` 取值为 `胸/背/肩/腿臀/手臂/核心`，`equipment` 取值为 `徒手/哑铃/器械`）。Room DB 版本为 2，首次建库通过 `ExerciseSeedCallback`（`onCreate` 事务内原子导入）写入；离线重生成脚本：`scripts/generate_exercise_content.py`。
 - **Lottie 与首帧图**：位于 `:feature:workout` assets 下 `lottie/<slug>.json`（2.4s 循环）与 `thumbnails/<slug>.webp`（240×240 首帧静态图，避免闪白）。可复用组件：`com.fitness.feature.workout.ui.components.ExerciseLottie`。
-- **权益抽象（供 T05 替换）**：接口 `com.fitness.core.database.entitlement.EntitlementProvider`（`Tier` 枚举 `FREE/PRO/MAX` 同包），默认 `@Binds` 在 `com.fitness.core.database.di.EntitlementModule` 绑定到 `PreviewEntitlementProvider`（默认 FREE，可 `setPreviewTier(Tier)` 或动作库右上角「预览档位」胶囊切换）。T05 接入真实权益源时修改 `EntitlementModule` 绑定目标即可。
+- **权益抽象（T05 已切真实权益源）**：接口 `com.fitness.core.database.entitlement.EntitlementProvider`（`Tier` 枚举 `FREE/PRO/MAX` 同包），默认 `@Binds` 在 `com.fitness.core.database.di.EntitlementModule` 绑定到 `CachedEntitlementProvider`（读取 `EntitlementCache` 本地缓存并做本地到期校验，由 `EntitlementSyncer` 同步后端写入）。`PreviewEntitlementProvider` 类仍保留供测试与本地预览直接实例化使用。
 - **页面与路由**：`com.fitness.feature.workout.ui.ExerciseLibraryScreen` / `ExerciseDetailScreen` / `ExerciseDetailViewModel`；内部路由 `ExerciseLibraryRoutes`（`exercise_library`、`exercise_detail/{exerciseId}`）由 `ExerciseLibraryNavHost(onUpgradeClick)` 承载；`:app` 路由为 `FitnessRoutes.EXERCISE_LIBRARY`（底部「动作库」Tab 与「训练」页入口均可进入）。
 - **测试**：`ExerciseDaoTest`（Room 预置/过滤/替代/<16ms 基准）、`ExerciseDetailViewModelTest`（Free 锁前 2 步与 PRO 解锁）、`ExerciseSeedIntegrityTest`（文案条数与 Lottie/WebP 资源合法性）。
 
@@ -182,3 +182,60 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
   - `WorkoutSyncCoordinator`（`WorkoutSyncer` 接口）：`syncUnsyncedRecords(): SyncResult`（查询 `isSynced=false` 上传，服务端确认 `clientUuid` 后本地批量标记已同步；网络/服务异常保留本地未同步可重试）。
   - `LoginSheet(onDismiss: () -> Unit, onSuccess: () -> Unit, modifier: Modifier = Modifier, viewModel: LoginViewModel = hiltViewModel())`（`com.fitness.feature.billing.ui.LoginSheet`）：T05 购买未登录时直接调用弹层，成功后 `onSuccess` 回调内继续购买流程即可。`LoginViewModel` 在登录成功后自动触发本地未同步记录上传。
   - 触发入口：「我的」Profile 顶部账号卡片「点击登录」、本地有未同步记录提示「登录可云端备份」，以及统计页「登录可云端备份」横幅（回调至 `FitnessApp` 弹出统一 `LoginSheet`）。保留四档价格卡片与所有 T03 路由。
+
+---
+
+## 6. 定价弹层与订单/订阅权益闭环（T05）
+
+### 后端（迁移 `server/migrations/004_orders.sql`）
+- `orders` 表严格按规格 9.2（`channel` 仅 `WECHAT`/`ALIPAY`，状态 `CREATED/PAYING/PAID/FULFILLED/CLOSED/REFUNDING/REFUNDED`）；沙箱支付同样落 `WECHAT`/`ALIPAY` channel。
+- 沙箱渠道侧账本表 `sandbox_provider_payments(out_trade_no, paid, transaction_id, paid_amount_fen, updated_at)`：模拟「微信/支付宝那边的账」，与商户 `orders` 解耦。
+- 沙箱开关 `ENABLE_SANDBOX_PAY`：`NODE_ENV !== 'production'` 默认 true，`production` 默认 false（除非显式 `true`），也可由 `createApp({ enableSandboxPay })` 显式指定。仅在开启时挂载以下无 JWT 公开路由：
+  - `POST /api/v1/sandbox/mark-paid` `{ outTradeNo, amountFen? }`：模拟用户在渠道完成扣款，**只写 `sandbox_provider_payments`，不动 `orders`**。
+  - `POST /api/v1/callbacks/sandbox` `{ outTradeNo, amountFen?, transactionId? }`：模拟渠道异步回调到达商户后端 → 调正式 `OrderService.fulfillOrder` 幂等发货。
+- 受 JWT 保护接口（`/api/v1` 前缀）：
+  - `POST /orders` `{ productCode, channel }`：服务端定价（忽略客户端金额字段）；Max 有效期内买 PRO 返回 `409 { error, message }`；同用户同商品 30 分钟内 `CREATED/PAYING` 单复用同一 `outTradeNo`，否则新单置 `PAYING` 并返回 `{ outTradeNo, status, planTier, durationDays, amountFen, channel, payParams, sandboxEnabled }`。
+  - `GET /orders/{outTradeNo}`：仅本人可查（越权/不存在 404），返回 `outTradeNo, productCode, planTier, durationDays, amountFen, channel, status, transactionId, paidAt, fulfilledAt, createdAt`。
+  - `POST /orders/{outTradeNo}/sync`：非终态才调 `gateway.queryOrder`，`SUCCESS` 走 `fulfillOrder`；终态直接返回本地状态与最新权益（返回顶层订单字段 + `order` + `entitlement`）。
+  - `GET /me/entitlement`：惰性到期回落（`tier != 'FREE' && valid_until <= now` 持久化为 `FREE/null` 并返回），同时 fire-and-forget 触发 48h 内 `CREATED/PAYING` 订单后台查单补偿（单订单并发去重，不拖慢接口响应）。
+
+#### T06 支付网关与回调扩展点（交接指针）
+- **`PaymentGateway` 接口**：`server/src/modules/billing/gateway.ts`
+  ```ts
+  interface PaymentGateway {
+    createOrder(order: OrderRow, product: BillingProduct): Promise<{ payParams: Record<string, unknown> }>;
+    queryOrder(outTradeNo: string): Promise<
+      | { status: 'SUCCESS'; transactionId?: string; paidAmountFen?: number }
+      | { status: 'NOTPAY' }
+      | { status: 'CLOSED' }
+    >;
+    closeOrder(outTradeNo: string): Promise<void>;
+  }
+  ```
+- **当前 provider 选择/分发位置**：`server/src/modules/billing/service.ts` 的 `OrderService.resolveGateway(channel: PaymentChannel): PaymentGateway`。查找顺序：`paymentGateways[channel]` → `paymentGateway` → `SandboxPaymentGateway`。T06 实现 `WechatPaymentGateway` / `AlipayPaymentGateway` 后，通过 `createApp({ paymentGateways: { WECHAT: ..., ALIPAY: ... } })`（或 `src/index.ts` 装配时传入）注入即可，订单创建、`/sync`、`fulfillOrder` 均无需改动。
+- **`fulfillOrder` 签名**：`OrderService.fulfillOrder(outTradeNo: string, transactionId: string, paidAt: Date | number, providerAmountFen: number): Promise<FulfillResult>`（文件 `server/src/modules/billing/service.ts`）。事务内 `SELECT ... FOR UPDATE` 锁订单行 + 权益行；金额不符打 ERROR 日志并拒绝发货；已 `FULFILLED` 幂等返回；有效期 `max(now, current_valid_until) + duration_days` 天。`OrderService` 构造参数：`new OrderService({ sql, clock?, paymentGateway?, paymentGateways?, sandboxEnabled? })`；`Clock` 接口在 `server/src/modules/billing/clock.ts`（`nowEpochMs(): number`）。
+- **回调路由挂载位置**：`server/src/app.ts` 中 `app.route('/api/v1/callbacks', createPublicCallbackRoutes(...))`（公开、无 JWT、位于受保护路由挂载之前）。T06 在 `server/src/modules/billing/routes.ts` 的 `createPublicCallbackRoutes` 内（或同路径公开子路由）添加 `/wechat-pay`（验签 + AES-GCM 解密 + 核对金额后 `fulfillOrder` → `{ code: 'SUCCESS' }`）与 `/alipay`（RSA2 验签 + 核对金额 + `TRADE_SUCCESS`/`TRADE_FINISHED` → 纯文本 `success`）。**切勿对 `/api/v1/callbacks/*` 加 JWT 中间件**（受保护子路由已按 `/api/v1/me`、`/api/v1/orders`、`/api/v1/workout-records` 精确前缀挂载 JWT）。
+- **订单状态枚举与查询**：`ORDER_STATUSES` / `OrderStatus` / `isTerminalOrderStatus` / `OrderRow` / `OrderDto` / `toOrderDto` 均在 `server/src/modules/billing/types.ts`；用户订单查询 `OrderService.getOrderForUser(userId, outTradeNo)`，主动查单 `OrderService.syncOrder(userId, outTradeNo)`。对账辅助 `OrderService.reconcileStuckPayingOrders()`（扫描 2–48h 前仍为 `PAYING` 的订单，未在 `createApp` 内自动起 timer）。
+
+### 安卓（`:core:database` / `:core:network` / `:feature:billing` / `:app`）
+- **权益源**：`EntitlementCache` 接口与 `SharedPreferencesEntitlementCache` 在 `core/database/src/main/java/com/fitness/core/database/entitlement/EntitlementCache.kt`；`EntitlementModule`（`core/database/.../di/EntitlementModule.kt`）默认 `@Binds` `CachedEntitlementProvider`（含本地到期校验）与 `SharedPreferencesEntitlementCache`。
+- **`EntitlementSyncer`**：`feature/billing/src/main/java/com/fitness/feature/billing/data/EntitlementSyncer.kt`（接口 `EntitlementSyncer { val currentEntitlement: StateFlow<CachedEntitlement>; suspend fun refreshFromServer(): Result<MeEntitlementDto> }`，实现 `EntitlementSyncerImpl`）。触发点：`MainActivity` 冷启动、登录态变化（自动监听 `AuthRepository.authState`）、进入 Profile（`ProfileViewModel.refreshEntitlementAndCompensate()`）、打开 `PaywallSheet`、购买成功。
+- **`PaywallSheet`**：`feature/billing/src/main/java/com/fitness/feature/billing/ui/PaywallSheet.kt`
+  `PaywallSheet(onDismiss: () -> Unit, onNavigateEnterprise: () -> Unit, modifier: Modifier = Modifier, viewModel: PaywallViewModel = hiltViewModel())`。
+  全局入口 `FitnessApp.kt` 中 `onShowPaywall: () -> Unit` 已改为置 `showPaywallSheet = true`；T08 跟练中换动作/自定义等付费墙点继续调用 `onShowPaywall` 即可。
+- **`PaymentLauncher` 接口与 Hilt 绑定（T06 真实 SDK 接入点）**：
+  - 接口与 `SandboxPaymentLauncher`：`feature/billing/src/main/java/com/fitness/feature/billing/data/PaymentLauncher.kt`
+    ```kotlin
+    interface PaymentLauncher {
+        suspend fun launch(order: CreateOrderResponse): PaymentLaunchResult
+    }
+    sealed interface PaymentLaunchResult {
+        data object Launched : PaymentLaunchResult
+        data class Failed(val message: String) : PaymentLaunchResult
+    }
+    ```
+  - Hilt 绑定：`feature/billing/src/main/java/com/fitness/feature/billing/di/BillingRepositoryModule.kt` 的 `bindPaymentLauncher(impl: SandboxPaymentLauncher): PaymentLauncher`。T06 实现 `WechatPaymentLauncher` / `AlipayPaymentLauncher` 后替换该绑定（或新建按渠道/BuildConfig 选择的 launcher 绑定到 `PaymentLauncher`）即可，支付后轮询与权益刷新逻辑由 `PaywallViewModel` 统一处理（每 `pollIntervalMs` 默认 2s 轮询最多 5 次 + 主动 `/sync`）。
+  - Retrofit 接口：`core/network/src/main/java/com/fitness/core/network/api/OrderApi.kt`（`OrderApi`：`createOrder` / `getOrder` / `syncOrder`；`EntitlementApi`：`getEntitlement`；`SandboxPayApi`：`markPaid` / `sendSandboxCallback`），DTO 在 `core/network/src/main/java/com/fitness/core/network/dto/OrderDtos.kt`。
+- **Profile「我的订单」入口（T06 挂订单列表页用）**：
+  - `ProfileScreen` 新增参数 `onMyOrdersClick: () -> Unit = {}`（`feature/billing/.../ui/ProfileScreen.kt`，`MemberCard` 内 `testTag = "profile_my_orders_entry"` 按钮）。
+  - `app/src/main/java/com/fitness/app/FitnessApp.kt` 中 `ProfileScreen(onMyOrdersClick = { /* T06 导航到订单列表页 */ })` 挂载点。
