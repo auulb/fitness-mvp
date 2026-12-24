@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,7 @@ import java.time.format.DateTimeFormatter
 fun StatsScreen(
     onShowPaywall: () -> Unit = {},
     onBack: (() -> Unit)? = null,
+    onCloudBackupClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: StatsViewModel = hiltViewModel(),
 ) {
@@ -85,7 +87,7 @@ fun StatsScreen(
                     onSwitchToStats = { viewModel.selectTab(StatsTab.STATS) },
                 )
             } else {
-                StatsTabContent(state = state, onShowPaywall = onShowPaywall)
+                StatsTabContent(state = state, onShowPaywall = onShowPaywall, onCloudBackupClick = onCloudBackupClick)
             }
         }
     }
@@ -145,13 +147,21 @@ private fun MetricCard(title: String, value: String, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun StatsTabContent(state: StatsUiState, onShowPaywall: () -> Unit) {
+private fun StatsTabContent(
+    state: StatsUiState,
+    onShowPaywall: () -> Unit,
+    onCloudBackupClick: (() -> Unit)? = null,
+) {
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
         Text(
             "未登录也可正常本地统计 · 登录可云端备份（当前 ${state.tier.displayName} 档）",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            color = if (onCloudBackupClick != null) FitnessAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = onCloudBackupClick != null) { onCloudBackupClick?.invoke() }
+                .padding(10.dp)
+                .testTag("stats_cloud_backup_entry"),
         )
     }
 

@@ -1,8 +1,12 @@
 package com.fitness.core.network.di
 
 import com.fitness.core.network.BuildConfig
+import com.fitness.core.network.api.AuthApi
 import com.fitness.core.network.api.BillingApi
 import com.fitness.core.network.api.EnterpriseApi
+import com.fitness.core.network.api.WorkoutSyncApi
+import com.fitness.core.network.auth.AuthInterceptor
+import com.fitness.core.network.auth.TokenStore
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
 import dagger.Provides
@@ -28,9 +32,10 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient =
+    fun provideOkHttpClient(tokenStore: TokenStore): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
+            .addInterceptor(AuthInterceptor(tokenStore))
             .readTimeout(15, TimeUnit.SECONDS)
             .addInterceptor(
                 HttpLoggingInterceptor().apply {
@@ -61,4 +66,14 @@ object NetworkModule {
     @Singleton
     fun provideEnterpriseApi(retrofit: Retrofit): EnterpriseApi =
         retrofit.create(EnterpriseApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideAuthApi(retrofit: Retrofit): AuthApi =
+        retrofit.create(AuthApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideWorkoutSyncApi(retrofit: Retrofit): WorkoutSyncApi =
+        retrofit.create(WorkoutSyncApi::class.java)
 }

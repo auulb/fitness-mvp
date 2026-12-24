@@ -6,7 +6,11 @@ import { runMigrations } from './migrate';
 
 async function main() {
   await runMigrations({ databaseUrl: config.DATABASE_URL });
-  const app = createApp({ startRetryWorker: true });
+  // 生产默认关闭微信 mock 登录，仅在显式配置 DEV_AUTH_MOCK=true 时开启
+  const app = createApp({
+    startRetryWorker: true,
+    devAuthMock: process.env.DEV_AUTH_MOCK === 'true',
+  });
   const server = serve(
     { fetch: app.fetch, port: config.PORT, hostname: config.HOST },
     (info) => {
