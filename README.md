@@ -111,3 +111,13 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
 - 后端迁移幂等：`server/test/migration.test.ts`（在 `fitness_test_t01` 连跑两次迁移器，验证表存在、`schema_migrations` 不重复、`tier` CHECK 约束生效）。
 - Android `BillingRepository`：`feature/billing/src/test/java/com/fitness/feature/billing/BillingRepositoryTest.kt`（Fake `BillingApi`，验证映射、网络 IOException 兜底、非 IOException 异常兜底）。
 - Android Room DAO：`core/database/src/test/java/com/fitness/core/database/WorkoutRecordDaoTest.kt`（Robolectric 内存库，验证插入查询与 `clientUuid` 去重）。
+
+---
+
+## 4. 动作库与权益预览（T02）
+
+- **预置数据**：`core/database/src/main/assets/seed/exercises.json`（80 个动作，`id` 1..80，前 40 个 `is_free=true`；`body_part` 取值为 `胸/背/肩/腿臀/手臂/核心`，`equipment` 取值为 `徒手/哑铃/器械`）。Room DB 版本为 2，首次建库通过 `ExerciseSeedCallback`（`onCreate` 事务内原子导入）写入；离线重生成脚本：`scripts/generate_exercise_content.py`。
+- **Lottie 与首帧图**：位于 `:feature:workout` assets 下 `lottie/<slug>.json`（2.4s 循环）与 `thumbnails/<slug>.webp`（240×240 首帧静态图，避免闪白）。可复用组件：`com.fitness.feature.workout.ui.components.ExerciseLottie`。
+- **权益抽象（供 T05 替换）**：接口 `com.fitness.core.database.entitlement.EntitlementProvider`（`Tier` 枚举 `FREE/PRO/MAX` 同包），默认 `@Binds` 在 `com.fitness.core.database.di.EntitlementModule` 绑定到 `PreviewEntitlementProvider`（默认 FREE，可 `setPreviewTier(Tier)` 或动作库右上角「预览档位」胶囊切换）。T05 接入真实权益源时修改 `EntitlementModule` 绑定目标即可。
+- **页面与路由**：`com.fitness.feature.workout.ui.ExerciseLibraryScreen` / `ExerciseDetailScreen` / `ExerciseDetailViewModel`；内部路由 `ExerciseLibraryRoutes`（`exercise_library`、`exercise_detail/{exerciseId}`）由 `ExerciseLibraryNavHost(onUpgradeClick)` 承载；`:app` 路由为 `FitnessRoutes.EXERCISE_LIBRARY`（底部「动作库」Tab 与「训练」页入口均可进入）。
+- **测试**：`ExerciseDaoTest`（Room 预置/过滤/替代/<16ms 基准）、`ExerciseDetailViewModelTest`（Free 锁前 2 步与 PRO 解锁）、`ExerciseSeedIntegrityTest`（文案条数与 Lottie/WebP 资源合法性）。

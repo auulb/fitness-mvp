@@ -3,7 +3,9 @@ package com.fitness.core.database.di
 import android.content.Context
 import androidx.room.Room
 import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.dao.ExerciseDao
 import com.fitness.core.database.dao.WorkoutRecordDao
+import com.fitness.core.database.seed.ExerciseSeedCallback
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,10 +20,14 @@ object DatabaseModule {
     @Singleton
     fun provideFitnessDatabase(@ApplicationContext context: Context): FitnessDatabase =
         Room.databaseBuilder(context, FitnessDatabase::class.java, "fitness.db")
+            .addCallback(ExerciseSeedCallback(context))
             .fallbackToDestructiveMigration()
             .build()
 
     @Provides
     fun provideWorkoutRecordDao(database: FitnessDatabase): WorkoutRecordDao =
         database.workoutRecordDao()
+
+    @Provides
+    fun provideExerciseDao(database: FitnessDatabase): ExerciseDao = database.exerciseDao()
 }
