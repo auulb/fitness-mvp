@@ -41,4 +41,6 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
     implementation(libs.lottie.compose)
     debugImplementation(libs.compose.ui.tooling)
+
+    testImplementation(libs.junit)
 }

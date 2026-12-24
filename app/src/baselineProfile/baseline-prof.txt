@@ -1,2 +1,0 @@
-# Baseline Profile 人工种子配置（后续性能票据用 Macrobenchmark 生成完整 profile）
-# 示例：HSPLcom/fitness/app/MainActivity;->onCreate(Landroid/os/Bundle;)V

@@ -91,4 +91,9 @@ object NetworkModule {
     @Singleton
     fun provideSandboxPayApi(retrofit: Retrofit): com.fitness.core.network.api.SandboxPayApi =
         retrofit.create(com.fitness.core.network.api.SandboxPayApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideAccountApi(retrofit: Retrofit): com.fitness.core.network.api.AccountApi =
+        retrofit.create(com.fitness.core.network.api.AccountApi::class.java)
 }

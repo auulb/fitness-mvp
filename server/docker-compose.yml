@@ -27,6 +27,12 @@ services:
       HOST: 0.0.0.0
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/fitness
       LOG_LEVEL: info
+      # 本地联调默认值（上线必须显式覆盖 ENABLE_SANDBOX_PAY=false、JWT_SECRET 与关闭 DEV_AUTH_MOCK/debugCode）
+      JWT_SECRET: ${JWT_SECRET:-local-dev-only-jwt-secret-change-in-prod}
+      ENABLE_SANDBOX_PAY: ${ENABLE_SANDBOX_PAY:-true}
+      SMS_EXPOSE_CODE_IN_DEV: ${SMS_EXPOSE_CODE_IN_DEV:-true}
+      DEV_AUTH_MOCK: ${DEV_AUTH_MOCK:-true}
+      WECOM_WEBHOOK_URL: ${WECOM_WEBHOOK_URL:-}
     ports:
       - "3000:3000"
 

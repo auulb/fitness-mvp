@@ -47,6 +47,7 @@ object FitnessRoutes {
     const val PLAN_LIBRARY = "plan_library"
     const val EXERCISE_LIBRARY = "exercise_library"
     const val PROFILE = "profile"
+    const val PRIVACY_POLICY = "privacy_policy"
     const val OFFLINE_CACHE = "offline_cache"
     const val ENTERPRISE = "enterprise"
     const val MY_ORDERS = "my_orders"
@@ -199,6 +200,17 @@ fun FitnessApp() {
                     onUpgradeClick = onShowPaywall,
                     onMyOrdersClick = { navController.navigate(FitnessRoutes.MY_ORDERS) },
                     onOfflineCacheClick = { navController.navigate(FitnessRoutes.OFFLINE_CACHE) },
+                    onPrivacyPolicyClick = { navController.navigate(FitnessRoutes.PRIVACY_POLICY) },
+                    onAccountDeactivated = {
+                        navController.navigate(FitnessRoutes.HOME) {
+                            popUpTo(FitnessRoutes.HOME) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(FitnessRoutes.PRIVACY_POLICY) {
+                com.fitness.feature.billing.ui.PrivacyPolicyScreen(
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(FitnessRoutes.MY_ORDERS) {

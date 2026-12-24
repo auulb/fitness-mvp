@@ -7,6 +7,11 @@ plugins {
     alias(libs.plugins.baselineprofile)
 }
 
+import java.util.Properties
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val hasReleaseKeystoreProperties = keystorePropertiesFile.isFile
+
 android {
     namespace = "com.fitness.app"
     compileSdk = 35
@@ -20,8 +25,27 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("apiBaseUrl").get()}\"")
+        // ICP App 备案号：默认占位，上架前通过 -PicpFilingNumber=... 或 CI 环境变量覆盖
+        buildConfigField(
+            "String",
+            "ICP_FILING_NUMBER",
+            "\"${providers.gradleProperty("icpFilingNumber").getOrElse(System.getenv("ICP_FILING_NUMBER") ?: "京ICP备XXXXXXXX号")}\"",
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystoreProperties) {
+            create("releaseTest") {
+                val props = Properties()
+                keystorePropertiesFile.inputStream().use { props.load(it) }
+                storeFile = file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -38,17 +62,24 @@ android {
             // 开启 R8 与资源压缩（规格 8.3 包体积预算）
             isMinifyEnabled = true
             isShrinkResources = true
+            isDebuggable = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // MVP 阶段复用 debug 签名便于本地 assembleRelease 验收，上架前替换正式签名
-            signingConfig = signingConfigs.getByName("debug")
+            // 本地验收签名：存在 keystore.properties（已 gitignore）时用其指定测试 keystore，
+            // 否则回退 debug keystore 跑通 R8 验收；生产上架必须配置正式 storeFile 与密码（严禁提交生产密码）
+            signingConfig = if (hasReleaseKeystoreProperties) {
+                signingConfigs.getByName("releaseTest")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             ndk {
                 // 正式包仅 arm64-v8a（规格 1.1 / ADR-0002）
                 abiFilters += listOf("arm64-v8a")
             }
         }
+        // benchmark / nonMinifiedRelease 变体由 androidx.baselineprofile 插件自动创建（非 debuggable，供基准测试使用）
     }
 
     compileOptions {
@@ -92,6 +123,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.profileinstaller)
+
+    // Baseline Profile 生成模块（androidx.baselineprofile 插件消费该配置产出 baseline.prof）
+    "baselineProfile"(project(":baselineprofile"))
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

@@ -37,7 +37,7 @@ export function createAuthMiddleware(
         return c.json({ error: '未登录或登录已过期' }, 401);
       }
       const rows = await options.sql<{ id: string }[]>`
-        SELECT id FROM users WHERE id = ${userId} LIMIT 1
+        SELECT id FROM users WHERE id = ${userId} AND deactivated_at IS NULL LIMIT 1
       `;
       if (rows.length === 0) {
         return c.json({ error: '账号不存在或已注销' }, 401);

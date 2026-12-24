@@ -291,3 +291,146 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
 - 安卓单测（新增 10 个用例，全套 `testDebugUnitTest` 66 个用例全过）：
   - `:core:network` `WechatPayCallbackBusTest`（`dispatchWechatPayResp` 分发 `PayResp` `0`/`-2`/`-1` 进总线、非 `PayResp` 忽略）。
   - `:feature:billing` `RealPaymentLauncherTest`（沙箱委托、errCode 0/-2/超时返回 `Launched`、`sendReq=false` 与参数缺失返回 `Failed`、支付宝 9000/6001 返回 `Launched`、异常 `Failed`，以及 `PaywallViewModel` 接缝：errCode=0 与 -2 服务端未确认时 tier 保持 `FREE`、仅服务端确认 `FULFILLED` 后解锁）与 `OrdersViewModelTest`（列表加载、同步刷新与提示、失败提示、金额/状态/套餐格式化）。
+
+---
+
+## 8. T10 合规、打包与性能验收
+
+本节为完整本地启动、全量测试、Release 打包、沙箱购买与验收的总收口指引。性能实测细节见 `docs/perf-report.md`，上线前逐项核对见 `docs/release-checklist.md`。
+
+### 8.1 本地后端启动（两种方式）
+
+要求：Node.js 22 LTS（`server/package.json` `engines.node >= 22`），迁移由服务启动自动幂等执行（`001`–`005` SQL 按文件名升序写入 `schema_migrations`）。
+
+**方式 A：Docker Compose（含 PostgreSQL 16）**
+
+```bash
+cd server
+docker compose up --build
+# 健康检查
+curl http://localhost:3000/healthz
+```
+
+- Compose 内 PostgreSQL 映射宿主机 `5432`，`app` 映射宿主机 `3000`。
+- 注意 `server/Dockerfile` 默认 `NODE_ENV=production`；本仓库 `server/docker-compose.yml` 为本地联调默认注入了 `ENABLE_SANDBOX_PAY=true`、`SMS_EXPOSE_CODE_IN_DEV=true`、`DEV_AUTH_MOCK=true` 与本地 `JWT_SECRET`。**生产部署严禁直接套用这些默认值**，必须显式传 `ENABLE_SANDBOX_PAY=false` 等（见 `docs/release-checklist.md`）。
+
+**方式 B：免 Docker（本机已运行 PostgreSQL，例如 Homebrew `postgresql@18` 监听 55432）**
+
+```bash
+cd server
+npm ci
+export DATABASE_URL="postgresql://postgres@127.0.0.1:55432/fitness_dev"
+# 首次建库（若不存在）：
+/opt/homebrew/opt/postgresql@18/bin/createdb -h 127.0.0.1 -p 55432 -U postgres fitness_dev 2>/dev/null || true
+
+npm run dev        # 或 npm start（tsx src/index.ts）；监听 0.0.0.0:3000，启动时自动迁移
+curl http://localhost:3000/api/v1/billing/products
+```
+
+- 模拟器连接宿主机后端：默认 `API_BASE_URL = http://10.0.2.2:3000`（`gradle.properties` 的 `apiBaseUrl`）；真机联调用 `./gradlew ... -PapiBaseUrl=http://<电脑局域网IP>:3000` 覆盖（明文仅限 `10.0.2.2`/`localhost`/`127.0.0.1` 由 `network_security_config.xml` 放行，局域网 IP 真机明文需自行补充 networkSecurityConfig 或走 HTTPS 反代）。
+
+### 8.2 环境变量总表与 `.env.example` 指引
+
+完整注释模板在 **`server/.env.example`**（复制为 `server/.env` 或直接 export；`config.ts` / `app.ts` 从 `process.env` 读取）。关键键速查：
+
+| 变量 | 默认 / 开发行为 | 生产要求 |
+|---|---|---|
+| `PORT` / `HOST` | `3000` / `0.0.0.0` | 按需配置反向代理后的端口 |
+| `DATABASE_URL` | `postgresql://postgres@127.0.0.1:55432/fitness_dev` | 生产 PG 连接串（独立账号密码） |
+| `TEST_DATABASE_URL` | 部分旧测试默认 `fitness_test_t01`（各票据测试文件内部固定独立库） | 仅测试使用 |
+| `JWT_SECRET` | 留空时回退内置开发密钥 `DEFAULT_DEV_JWT_SECRET` | **必须设置强随机密钥**（长度 ≥32 随机串） |
+| `DEV_AUTH_MOCK` | `true` 时启用 `code->确定性 openid` 微信登录 mock | **必须 `false`**（未配置凭据时微信登录返回 503 安全关闭） |
+| `SMS_EXPOSE_CODE_IN_DEV` | `NODE_ENV !== 'production'` 或为 `true` 时 `/auth/sms/send` 返回 `debugCode` | **必须 `false`**（`NODE_ENV=production` 下默认 false） |
+| `WECOM_WEBHOOK_URL` | 空字符串：不外发请求，投递记录直接标已投递 | 企业群机器人 Webhook URL（未配置企业群可留空） |
+| `ENTERPRISE_CAPTCHA_ENABLED` | `false`（第 4 次线索仅标 `captchaRequired: true`） | 建议开启并接入真实验证码服务 |
+| `ENABLE_SANDBOX_PAY` | 非 production 默认 `true`，`NODE_ENV=production` 默认 `false` | **显式 `ENABLE_SANDBOX_PAY=false`**（关闭 `/api/v1/sandbox/*`） |
+| `WECHAT_APP_ID` / `WECHAT_APP_SECRET` | 两者均配置时启用后端真实微信 code→openid 换取 | 微信开放平台移动应用凭据（注意与支付 `WECHAT_APP_ID` 同源一致） |
+| `WECHAT_MCH_ID` / `WECHAT_MCH_SERIAL_NO` / `WECHAT_PRIVATE_KEY(_PATH)` / `WECHAT_APIV3_KEY` / `WECHAT_PLATFORM_PUBLIC_KEY(_PATH)`（或 `_CERT`） | 不全时不构造微信真实网关，回落沙箱（非生产） | 微信支付 V3 全套参数（APIv3 Key 32 字节） |
+| `WECHAT_NOTIFY_URL` | 无默认公网值 | `https://<域名>/api/v1/callbacks/wechat-pay` |
+| `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY(_PATH)` / `ALIPAY_PUBLIC_KEY(_PATH)` / `ALIPAY_SELLER_ID` | 不全时不构造支付宝真实网关 | 支付宝开放平台 App 支付 RSA2 参数，建议填 `SELLER_ID` |
+| `ALIPAY_NOTIFY_URL` | 无默认公网值 | `https://<域名>/api/v1/callbacks/alipay` |
+| `PAYMENT_ALERT_WEBHOOK_URL` | 空则只打 ERROR 日志 | 支付验签/金额异常告警企微 Webhook |
+
+安卓侧构建参数（Gradle property / env）：
+- `apiBaseUrl`：后端地址（默认 `http://10.0.2.2:3000`）。
+- `icpFilingNumber`（或环境变量 `ICP_FILING_NUMBER`）：注入 `BuildConfig.ICP_FILING_NUMBER`（`app` 与 `feature:billing`），默认占位 `"京ICP备XXXXXXXX号"`，上架前必须替换。
+
+### 8.3 本地一键构建 Debug / Release APK
+
+```bash
+export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
+export ANDROID_HOME=/Users/jwj/Library/Android/sdk
+# 确保 ~/.cargo/bin 在 PATH（用于 Rust 引擎交叉编译与 UniFFI 绑定生成）
+export PATH="$HOME/.cargo/bin:$PATH"
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+# Debug APK（applicationId 为 com.fitness.mvp.debug，含多 ABI）
+./gradlew :app:assembleDebug
+# 输出：app/build/outputs/apk/debug/app-debug.apk
+
+# Release APK（开启 R8 + 资源压缩 + arm64-v8a 裁剪 + Baseline Profile，applicationId 为 com.fitness.mvp）
+./gradlew :app:assembleRelease
+# 输出：app/build/outputs/apk/release/app-release.apk
+```
+
+- Release 默认使用 debug keystore 测试签名（仅为本地验证 R8/体积跑通）；若根目录存在已 gitignore 的 `keystore.properties`（含 `storeFile/storePassword/keyAlias/keyPassword`），自动改用该测试/正式 keystore 签名。
+- Release 实测大小 **3,583,014 字节（3.583 MB / 3.417 MiB）**，仅含 `lib/arm64-v8a` 下 3 个 `.so`（含 `libfitness_engine_rust.so` 541 KiB 与 JNA `libjnidispatch.so`），包内打包真实生成的 `baseline.prof`（来源 `app/src/release/generated/baselineProfiles/baseline-prof.txt`）。
+- T07 Rust Gradle 集成说明：`:engine:rust/build.gradle.kts` 的 `buildRustAndroidRelease` 自动调用 `cargo build --release --target aarch64-linux-android` 并用 NDK clang linker（从 `ANDROID_HOME`/`local.properties` 解析，不写死机器路径）；本机 macOS 宿主链接会自动选 `/Library/Developer/CommandLineTools/SDKs/MacOSX15..26.sdk` 作为 `SDKROOT` 避开 macOS 27 SDK `.tbd` 兼容问题。Rust 引擎基准与 `cargo test` 细节见 `docs/engine-benchmark.md`。
+
+### 8.4 全量测试命令
+
+```bash
+export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
+export ANDROID_HOME=/Users/jwj/Library/Android/sdk
+export PATH="$HOME/.cargo/bin:/Users/jwj/.workbuddy/binaries/node/platforms/darwin-arm64/versions/22.23.4-6/bin:$PATH"
+
+# 1. 后端（裸跑 npm test 使用各测试文件固定独立测试库，自动建库+迁移；含 T10 fitness_test_t10）
+cd server
+npm ci
+npm run typecheck
+npm test
+cd ..
+
+# 2. Rust 引擎 crate 测试
+# 注意：macOS 27 本机 CLT 默认 MacOSX27.sdk 会导致链接报 .tbd 不兼容，命令行直接跑 cargo test 需指定 SDKROOT（15–26 任一已装 SDK）：
+cd engine/rust
+SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX15.sdk cargo test --locked
+cd ../..
+# （也可先 ls /Library/Developer/CommandLineTools/SDKs/MacOSX15*.sdk 确认本机实际 SDK 目录名；Gradle 构建任务已自动处理 SDKROOT）
+
+# 3. 安卓全模块单测 + Debug / Release 打包（含 :core:engine:test、Robolectric、Rust 宿主 dylib UniFFI 单测）
+./gradlew :app:assembleDebug testDebugUnitTest :core:engine:test :app:assembleRelease
+```
+
+- T10 新增测试接缝：
+  - 后端 `server/test/account-deactivation.test.ts`（固定独立库 `fitness_test_t10`，自带迁移与 TRUNCATE 清理，3 个用例，全后端共 **51** 个测试）。
+  - 安卓 `:core:ui` `PrivacyConsentGateTest`（纯 JVM spy 计数：未同意 0 次、同意后恰 1 次、重复调用不重复初始化、跨实例持久化读取）。
+  - 安卓 `:feature:billing` `AccountViewModelTest`（注销 loading/成功清理登录态与本地缓存并回调、失败保留登录态可重试）。
+
+### 8.5 本地沙箱会员购买体验与测试账号说明
+
+**测试账号 / 验证码获取方式（开发模式）**：
+- 无需预置账号——任意合法 11 位大陆手机号（如 `13800000001`）首次短信登录即自动注册新用户。
+- 获取验证码（满足 `NODE_ENV !== 'production'` 或 `SMS_EXPOSE_CODE_IN_DEV=true`）：
+  - 方式一：调接口直接在响应 JSON 拿 `debugCode`：
+    `curl -X POST http://localhost:3000/api/v1/auth/sms/send -H 'content-type: application/json' -d '{"phone":"13800000001"}'`
+  - 方式二：直接看后端控制台日志 `sms_verification_code_dispatched` 中的 `code` 字段（默认 `ConsoleSmsSender` 打印，未接入真实短信通道）。
+  - 限流规则：同一手机号 60 秒只能发 1 次、24 小时上限 10 次；验证码 6 位数字、5 分钟有效、一次性使用。
+  - 微信登录联调：设 `DEV_AUTH_MOCK=true` 后后端接受任意非空 `code` 映射确定性 openid；安卓端 `DefaultWechatBridge` 目前仍是 stub（`isWechatInstalled=false`，登录弹层只展示手机号验证码登录，详见 release checklist 的微信登录收口项）。
+
+**沙箱购买会员完整流程（非 production 默认 `ENABLE_SANDBOX_PAY=true`）**：
+1. 后端按 8.1 启动（免 Docker 方式确保未设 `NODE_ENV=production` 或显式 `ENABLE_SANDBOX_PAY=true`）；模拟器/真机 App 指向该后端。
+2. 首启弹「隐私政策与用户协议」→ 点「同意并继续」（同意状态写入 SharedPreferences 持久化）。
+3. 游客可正常浏览首页、计划与动作库并免费跟练 Free 计划（全程不强制登录）。
+4. 点击 Pro / Max 付费入口弹出 `PaywallSheet` 三档定价弹层（价格来自后端 `GET /api/v1/billing/products`：Pro 月 ¥25 / 年 ¥158，Max 月 ¥49 / 年 ¥298）。
+5. 选择套餐发起购买：未登录会先弹出登录弹层 → 输入手机号与上一步获取的 `debugCode` 登录。
+6. 选择 `WECHAT` 或 `ALIPAY` 渠道下单 → 后端 `POST /api/v1/orders` 按 `productCode` 服务端定价建单（`CREATED`→`PAYING`），因沙箱开关开启返回 `sandboxEnabled: true` 与 `payParams.sandbox=true`。
+7. 客户端 `RealPaymentLauncher` 检测到沙箱参数自动委托 `SandboxPaymentLauncher`：调 `POST /api/v1/sandbox/mark-paid` 只在渠道侧沙箱账本标记扣款（不直接改 `orders`），随后 `PaywallViewModel` 轮询 `/orders/{outTradeNo}` 与 `/orders/{outTradeNo}/sync` 触发服务端查单补偿确认到账（模拟「支付结果确认中 → 防掉单补偿到账」路径；默认 `notifyCallbackImmediately=false` 不立即发模拟回调）。
+8. 服务端确认沙箱账本已支付后按顺延规则发放权益并幂等置 `FULFILLED`，客户端写 `EntitlementCache` 显示 Pro/Max 解锁，可去「我的 → 我的订单」查看订单或测试 Max 有效期内买 Pro 返回 409 拦截。
+
+### 8.6 T10 合规与设置入口位置速查
+
+- `PrivacyConsentGate` / `PrivacyConsentStore` / `SdkInitializer` / `PrivacyPolicyContent`：`:core:ui` `com.fitness.core.ui.privacy`。
+- `ThirdPartySdkInitializer`（同意后才预创建微信 `IWXAPI`，支付宝 `PayTask` 继续按需懒初始化）与 `PrivacyConsentHost`（不可 dismiss 首启弹窗 + 不同意二次确认退出）：`:app` `com.fitness.app.privacy` 与 `MainActivity`。
+- 「我的」底部「设置与关于」卡：隐私政策与第三方 SDK 清单（`privacy_policy` 路由 → `PrivacyPolicyScreen`）、关于与备案号（版本名 + BuildConfig 备案号，点击跳 `https://beian.miit.gov.cn`）、清除缓存（Toast「缓存已清理」）、账号注销（勾选确认 → `AccountViewModel` 调 `AccountApi.deactivateAccount()` `POST /api/v1/me/deactivate` → 后端迁移 `005_account_deactivation.sql` 事务匿名化/删云端训练记录/权益重置 FREE/未完结单关单，`createAuthMiddleware` 校验 `deactivated_at IS NULL` 使旧 Token 立即 401 → 客户端 `logout()` 清 Token、清权益缓存与本地打卡/草稿/个性化偏好并回首页 Toast「账号已注销」）。
+- Macrobenchmark 1.5.0（`macrobenchmark/`：`StartupBenchmark` Partial/None + `ScrollBenchmark`）与 Baseline Profile 生成模块（`baselineprofile/`）：运行命令、实测 TTID 与滚动基准在模拟器上的已知限制详见 `docs/perf-report.md`。

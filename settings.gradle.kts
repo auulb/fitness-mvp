@@ -33,4 +33,8 @@ include(":feature:billing")
 include(":feature:enterprise")
 include(":engine:rust")
 
+// T10：Baseline Profile 生成与 Macrobenchmark 模块（规格 8.3 性能验收）
+include(":baselineprofile")
+include(":macrobenchmark")
+
 project(":engine:rust").projectDir = file("engine/rust")
