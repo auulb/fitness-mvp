@@ -9,3 +9,9 @@ node_modules/
 dist/
 target/
 .DS_Store
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+server/.env
