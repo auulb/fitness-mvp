@@ -443,7 +443,7 @@ describe('企微 Webhook 异步投递与重试公开接缝', () => {
     expect(leads.length).toBe(1);
   });
 
-  it('未配置 WECOM_WEBHOOK_URL 时不发起外网请求并直接标记投递完成；env 配置时自动读取', async () => {
+  it('未配置 WECOM_WEBHOOK_URL 时不外发且保持待投递（记录未配置原因）；env 配置时自动读取并投递', async () => {
     const noHookApp = createApp({
       sql,
       wecomWebhookUrl: '',
@@ -458,9 +458,12 @@ describe('企微 Webhook 异步投递与重试公开接缝', () => {
     );
     expect(res.status).toBe(201);
     const { lead_id: leadId } = (await res.json()) as { lead_id: number };
-    await waitFor(
-      async () => (await getDelivery(leadId))?.delivered_at !== null,
-    );
+    // 等待 triggerNow 后台执行一次后，断言未写 delivered_at 且记录了未配置原因
+    await waitFor(async () => (await getDelivery(leadId))?.last_error != null);
+    const pendingDelivery = await getDelivery(leadId);
+    expect(pendingDelivery?.delivered_at).toBeNull();
+    expect(pendingDelivery?.last_error).toContain('WECOM_WEBHOOK_URL');
+    expect(pendingDelivery?.attempt_count).toBe(0);
     expect(webhookBodies.length).toBe(0);
 
     const prevEnv = process.env.WECOM_WEBHOOK_URL;

@@ -120,7 +120,7 @@ export class AlipayPaymentGateway implements PaymentGateway, AlipayCallbackVerif
       config.fetchImpl ??
       ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => fetch(input, init));
     this.clock = config.clock;
-    this.verifyResponseSign = config.verifyResponseSign ?? false;
+    this.verifyResponseSign = config.verifyResponseSign ?? true;
     if (config.alertHook) this.alertHook = config.alertHook;
   }
 
@@ -220,7 +220,7 @@ export class AlipayPaymentGateway implements PaymentGateway, AlipayCallbackVerif
     }
     const outer = JSON.parse(rawText) as Record<string, unknown>;
     const sign = typeof outer.sign === 'string' ? outer.sign : undefined;
-    if (this.verifyResponseSign) {
+    if (this.verifyResponseSign || method === 'alipay.trade.query') {
       if (!sign) throw new Error('支付宝网关响应缺少 sign');
       const rawNode = this.extractRawJsonValue(rawText, responseKey);
       if (!rawNode || !crypto.verify('RSA-SHA256', Buffer.from(rawNode, 'utf8'), this.alipayPublicKey, Buffer.from(sign, 'base64'))) {
@@ -272,9 +272,9 @@ export class AlipayPaymentGateway implements PaymentGateway, AlipayCallbackVerif
   verifyCallback(params: Record<string, string>): AlipayCallbackVerifyResult {
     const sign = params.sign;
     if (!sign) return { ok: false, message: '缺少 sign 参数' };
-    // 验签排除 sign 与 sign_type（按支付宝官方 rsaCheckV1 规则）
+    // 验签排除 sign、sign_type 与解码后值为空字符串的参数（与支付宝官方验签规则一致）
     const content = Object.keys(params)
-      .filter((k) => k !== 'sign' && k !== 'sign_type' && params[k] !== undefined)
+      .filter((k) => k !== 'sign' && k !== 'sign_type' && params[k] !== undefined && params[k] !== '')
       .sort()
       .map((k) => `${k}=${params[k]}`)
       .join('&');
@@ -294,8 +294,8 @@ export class AlipayPaymentGateway implements PaymentGateway, AlipayCallbackVerif
     if (params.app_id !== this.appId) {
       return { ok: false, message: 'app_id 与当前应用不一致' };
     }
-    if (this.sellerId && params.seller_id !== this.sellerId) {
-      return { ok: false, message: 'seller_id 与当前商户不一致' };
+    if (!this.sellerId || params.seller_id !== this.sellerId) {
+      return { ok: false, message: 'seller_id 与当前商户不一致或缺失' };
     }
     const outTradeNo = params.out_trade_no?.trim();
     if (!outTradeNo) return { ok: false, message: '缺少 out_trade_no' };

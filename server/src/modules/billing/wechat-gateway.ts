@@ -131,6 +131,14 @@ export class WechatPaymentGateway implements PaymentGateway, WechatCallbackVerif
     if (!res.ok) {
       throw new Error(`微信支付接口 HTTP ${res.status}: ${text.slice(0, 200)}`);
     }
+    if (text) {
+      const timestamp = res.headers.get('Wechatpay-Timestamp') ?? undefined;
+      const nonce = res.headers.get('Wechatpay-Nonce') ?? undefined;
+      const signature = res.headers.get('Wechatpay-Signature') ?? undefined;
+      if (!this.verifyPlatformSignature({ timestamp, nonce, signature }, text)) {
+        throw new Error('微信支付响应平台签名验签失败');
+      }
+    }
     return { status: res.status, data: text ? (JSON.parse(text) as Record<string, unknown>) : null };
   }
 
@@ -189,34 +197,47 @@ export class WechatPaymentGateway implements PaymentGateway, WechatCallbackVerif
     await this.requestJson('POST', path, { mchid: this.mchid });
   }
 
-  /** 微信平台回调验签（±5min 时间窗）+ AES-256-GCM 解密 + appid/mchid 核对。 */
-  verifyCallback(headers: WechatCallbackHeaders, rawBody: string, nowEpochMs?: number): WechatCallbackVerifyResult {
+  private verifyPlatformSignature(
+    headers: WechatCallbackHeaders,
+    rawBody: string,
+    nowEpochMs?: number,
+    enforceTimeWindow = false,
+  ): boolean {
     const { timestamp, nonce, signature } = headers;
-    if (!timestamp || !nonce || !signature) {
-      return { ok: false, status: 401, message: '缺少 Wechatpay 验签请求头' };
-    }
+    if (!timestamp || !nonce || !signature) return false;
     const tsSeconds = Number(timestamp);
-    if (!Number.isFinite(tsSeconds)) {
-      return { ok: false, status: 401, message: 'Wechatpay-Timestamp 非法' };
+    if (!Number.isFinite(tsSeconds)) return false;
+    if (enforceTimeWindow) {
+      const nowMs = nowEpochMs ?? this.nowMs();
+      if (Math.abs(nowMs - tsSeconds * 1000) > 5 * 60 * 1000) return false;
     }
-    const nowMs = nowEpochMs ?? this.nowMs();
-    if (Math.abs(nowMs - tsSeconds * 1000) > 5 * 60 * 1000) {
-      return { ok: false, status: 401, message: '回调时间戳超出 ±5 分钟允许偏差' };
-    }
-
     const signContent = `${timestamp}\n${nonce}\n${rawBody}\n`;
-    let verified = false;
     try {
-      verified = crypto.verify(
+      return crypto.verify(
         'RSA-SHA256',
         Buffer.from(signContent, 'utf8'),
         this.platformPublicKey,
         Buffer.from(signature, 'base64'),
       );
     } catch {
-      verified = false;
+      return false;
     }
-    if (!verified) {
+  }
+
+  /** 微信平台回调验签（±5min 时间窗）+ AES-256-GCM 解密 + appid/mchid 核对。 */
+  verifyCallback(headers: WechatCallbackHeaders, rawBody: string, nowEpochMs?: number): WechatCallbackVerifyResult {
+    const { timestamp, nonce } = headers;
+    if (!timestamp || !nonce || !headers.signature) {
+      return { ok: false, status: 401, message: '缺少 Wechatpay 验签请求头' };
+    }
+    if (!Number.isFinite(Number(timestamp))) {
+      return { ok: false, status: 401, message: 'Wechatpay-Timestamp 非法' };
+    }
+    const nowMs = nowEpochMs ?? this.nowMs();
+    if (Math.abs(nowMs - Number(timestamp) * 1000) > 5 * 60 * 1000) {
+      return { ok: false, status: 401, message: '回调时间戳超出 ±5 分钟允许偏差' };
+    }
+    if (!this.verifyPlatformSignature(headers, rawBody, nowEpochMs, false)) {
       return { ok: false, status: 401, message: '微信平台签名验签失败' };
     }
 

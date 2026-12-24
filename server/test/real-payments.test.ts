@@ -148,8 +148,10 @@ describe('AlipayPaymentGateway 下单/查单/关单公开接缝（mock fetchImpl
         trade_status: nextTradeStatus,
         total_amount: '25.00',
       };
+      const nodeText = JSON.stringify(respPayload);
+      const sign = referenceRsaSignBase64(nodeText, merchantPrivatePem);
       return new Response(
-        JSON.stringify({ alipay_trade_query_response: respPayload, sign: 'mock-sign' }),
+        `{"alipay_trade_query_response":${nodeText},"sign":${JSON.stringify(sign)}}`,
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
     };
@@ -250,6 +252,17 @@ function buildWechatNotify(
   };
 }
 
+function wechatSignedResponse(payload: Record<string, unknown>, status = 200): Response {
+  const text = JSON.stringify(payload);
+  const timestamp = String(Math.floor(clock.nowEpochMs() / 1000));
+  const nonce = 'resnonce_' + crypto.randomBytes(4).toString('hex');
+  const signature = referenceRsaSignBase64(`${timestamp}\n${nonce}\n${text}\n`, platformPrivatePem);
+  return new Response(text, {
+    status,
+    headers: { 'Wechatpay-Timestamp': timestamp, 'Wechatpay-Nonce': nonce, 'Wechatpay-Signature': signature },
+  });
+}
+
 function buildAlipayCallbackBody(params: Record<string, string>, privateKey = merchantPrivatePem): string {
   const sign = referenceRsaSignBase64(referenceAlipaySignContent(params, true), privateKey);
   const all = { ...params, sign_type: 'RSA2', sign };
@@ -285,7 +298,7 @@ describe('T06 真实支付回调、补偿与订单列表公开接缝', () => {
       apiV3Key: API_V3_KEY,
       notifyUrl: 'https://pay.example.com/api/v1/callbacks/wechat-pay',
       clock,
-      fetchImpl: async () => new Response(JSON.stringify({ prepay_id: 'wx201410272009395522657a690389285100' }), { status: 200 }),
+      fetchImpl: async () => wechatSignedResponse({ prepay_id: 'wx201410272009395522657a690389285100' }),
       alertHook: (e) => {
         alerts.push({ channel: e.channel, reason: e.reason });
       },
@@ -401,9 +414,9 @@ describe('T06 真实支付回调、补偿与订单列表公开接缝', () => {
       const isClose = init?.method === 'POST' && String(input).endsWith('/close');
       if (isClose) return new Response(null, { status: 204 });
       if (isQuery) {
-        return new Response(JSON.stringify({ trade_state: 'SUCCESS', transaction_id: 'wx_tx_999', amount: { total: 2500 } }), { status: 200 });
+        return wechatSignedResponse({ trade_state: 'SUCCESS', transaction_id: 'wx_tx_999', amount: { total: 2500 } });
       }
-      return new Response(JSON.stringify({ prepay_id: 'prepay_abc123' }), { status: 200 });
+      return wechatSignedResponse({ prepay_id: 'prepay_abc123' });
     };
     const gw = makeWechatGateway({ fetchImpl: mockFetch });
     const { payParams } = await gw.createOrder(makeOrder({ channel: 'WECHAT' }), PRO_MONTH);
@@ -457,7 +470,7 @@ describe('T06 真实支付回调、补偿与订单列表公开接缝', () => {
       ['PAYERROR', 'CLOSED'],
     ] as const) {
       const gw = makeWechatGateway({
-        fetchImpl: async () => new Response(JSON.stringify({ trade_state: tradeState }), { status: 200 }),
+        fetchImpl: async () => wechatSignedResponse({ trade_state: tradeState }),
       });
       expect(await gw.queryOrder('FM123')).toEqual({ status: expected });
     }
@@ -819,7 +832,9 @@ describe('T06 真实支付回调、补偿与订单列表公开接缝', () => {
       const payload = shouldFail
         ? { code: '40004', msg: 'Business Failed', sub_code: 'ACQ.TRADE_STATUS_ERROR', sub_msg: '交易状态非法' }
         : { code: '10000', msg: 'Success' };
-      return new Response(JSON.stringify({ alipay_trade_close_response: payload }), { status: 200 });
+      const nodeText = JSON.stringify(payload);
+      const sign = referenceRsaSignBase64(nodeText, merchantPrivatePem);
+      return new Response(`{"alipay_trade_close_response":${nodeText},"sign":${JSON.stringify(sign)}}`, { status: 200 });
     };
     const gw = makeAlipayGateway({ fetchImpl: mockFetch });
     await gw.closeOrder('FM_CLOSE_001');

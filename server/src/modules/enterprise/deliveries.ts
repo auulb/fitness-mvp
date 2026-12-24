@@ -93,18 +93,20 @@ export function createEnterpriseDeliveryService(
         return false;
       }
 
-      // 明确行为：未配置 WECOM_WEBHOOK_URL 时不发起任何外部网络请求，直接视为无需外发并标记完成
+      // 未配置 WECOM_WEBHOOK_URL：绝不伪造投递完成，保持待投递并推迟 5 分钟再查，不消耗 attempt_count
       if (!webhookUrl) {
+        const nextRetryAt = new Date(baseTime.getTime() + 5 * 60_000);
         await sql`
           UPDATE webhook_deliveries
-          SET delivered_at = now(), last_error = NULL
+          SET last_error = 'WECOM_WEBHOOK_URL 未配置',
+              next_retry_at = ${nextRetryAt}
           WHERE id = ${deliveryId} AND delivered_at IS NULL
         `;
-        logger.info(
-          { leadId: Number(row.lead_id) },
-          'wecom_webhook_not_configured_marked_delivered',
+        logger.warn(
+          { leadId: Number(row.lead_id), deliveryId, nextRetryAt },
+          'wecom_webhook_not_configured_kept_pending',
         );
-        return true;
+        return false;
       }
 
       const content = buildLeadMarkdown(row);

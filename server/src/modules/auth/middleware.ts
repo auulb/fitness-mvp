@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from 'hono';
 import { verify } from 'hono/jwt';
 import type postgres from 'postgres';
-import { DEFAULT_DEV_JWT_SECRET } from './tokens';
+import { resolveJwtSecret } from './tokens';
 
 export interface AuthVariables {
   userId: number;
@@ -19,7 +19,7 @@ export interface AuthMiddlewareOptions {
 export function createAuthMiddleware(
   options: AuthMiddlewareOptions,
 ): MiddlewareHandler<{ Variables: AuthVariables }> {
-  const secret = options.jwtSecret ?? process.env.JWT_SECRET ?? DEFAULT_DEV_JWT_SECRET;
+  const secret = resolveJwtSecret(options.jwtSecret);
 
   return async (c, next) => {
     const header = c.req.header('authorization') ?? '';

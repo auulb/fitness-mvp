@@ -23,8 +23,8 @@ import {
 import { OrderService } from './modules/billing/service';
 import type { PaymentChannel } from './modules/billing/types';
 import { MockWechatAuthClient, HttpWechatAuthClient, type WechatAuthClient } from './modules/auth/wechat';
-import type { SmsSender } from './modules/auth/sms';
-import { DEFAULT_DEV_JWT_SECRET } from './modules/auth/tokens';
+import { buildSmsSenderFromEnv, type SmsSender } from './modules/auth/sms';
+import { resolveJwtSecret } from './modules/auth/tokens';
 
 export interface CreateAppOptions {
   databaseUrl?: string;
@@ -35,7 +35,11 @@ export interface CreateAppOptions {
   verifyCaptcha?: (
     token: string | undefined,
     clientIp: string,
+    answer?: string,
   ) => Promise<boolean> | boolean;
+  captchaSecret?: string;
+  /** 是否信任 X-Forwarded-For / X-Real-IP（默认 true 兼容测试；index.ts 生产按 TRUST_PROXY 显式传入） */
+  trustProxy?: boolean;
   /** T04：可注入时钟（epoch ms），默认 Date.now */
   now?: () => number;
   /** T04：短信发送通道，默认 ConsoleSmsSender */
@@ -94,7 +98,11 @@ export function createApp(options: CreateAppOptions = {}) {
   );
 
   // T04：双通道登录（前缀 /api/v1，规格 9.3）
-  const jwtSecret = options.jwtSecret ?? process.env.JWT_SECRET ?? DEFAULT_DEV_JWT_SECRET;
+  const jwtSecret = resolveJwtSecret(options.jwtSecret);
+  const smsSender: SmsSender | null | undefined =
+    options.smsSender !== undefined
+      ? options.smsSender
+      : (buildSmsSenderFromEnv() ?? (process.env.NODE_ENV === 'production' ? null : undefined));
   const devAuthMock = options.devAuthMock ?? process.env.DEV_AUTH_MOCK === 'true';
   const wechatClient =
     options.wechatClient !== undefined
@@ -109,11 +117,12 @@ export function createApp(options: CreateAppOptions = {}) {
     '/api/v1/auth',
     createAuthRoutes({
       sql,
-      smsSender: options.smsSender,
+      smsSender,
       wechatClient,
       now: options.now,
       jwtSecret,
       exposeSmsCodeInDev: options.exposeSmsCodeInDev,
+      ...(options.trustProxy !== undefined ? { trustProxy: options.trustProxy } : {}),
     }),
   );
 
@@ -144,8 +153,8 @@ export function createApp(options: CreateAppOptions = {}) {
     });
 
   // 回调验签器：显式选项 > 当前渠道解析出的真实网关实例；未配置密钥/网关时对应公开路由不挂载（404 安全关闭）
-  const resolvedWechatGw = orderService.resolveGateway('WECHAT');
-  const resolvedAlipayGw = orderService.resolveGateway('ALIPAY');
+  const resolvedWechatGw = orderService.tryResolveGateway('WECHAT');
+  const resolvedAlipayGw = orderService.tryResolveGateway('ALIPAY');
   const wechatCallbackVerifier =
     options.wechatCallbackVerifier ??
     (resolvedWechatGw instanceof WechatPaymentGateway ? resolvedWechatGw : undefined);
@@ -206,6 +215,10 @@ export function createApp(options: CreateAppOptions = {}) {
   meGroup.post('/deactivate', async (c) => {
     const userId = c.get('userId');
     await sql.begin(async (tx) => {
+      const phoneRows = await tx<{ phone: string | null }[]>`
+        SELECT phone FROM users WHERE id = ${userId} AND deactivated_at IS NULL FOR UPDATE
+      `;
+      const oldPhone = phoneRows[0]?.phone ?? null;
       await tx`
         UPDATE users
         SET deactivated_at = now(),
@@ -214,6 +227,10 @@ export function createApp(options: CreateAppOptions = {}) {
             nickname = '已注销用户'
         WHERE id = ${userId} AND deactivated_at IS NULL
       `;
+      if (oldPhone) {
+        await tx`DELETE FROM sms_codes WHERE phone = ${oldPhone}`;
+        await tx`UPDATE enterprise_leads SET contact_info = '已注销脱敏' WHERE contact_info = ${oldPhone}`;
+      }
       await tx`DELETE FROM workout_records WHERE user_id = ${userId}`;
       await tx`
         UPDATE user_entitlements
