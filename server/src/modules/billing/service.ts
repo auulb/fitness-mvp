@@ -1,0 +1,429 @@
+import { randomBytes } from 'node:crypto';
+import type postgres from 'postgres';
+import { logger } from '../../logger';
+import type { EntitlementDto, EntitlementRow } from '../auth/service';
+import { toEntitlementDto } from '../auth/service';
+import type { Clock } from './clock';
+import { systemClock } from './clock';
+import type { CreateOrderResult, PaymentGateway, PaymentGatewayResolver } from './gateway';
+import { SandboxPaymentGateway } from './gateway';
+import { BILLING_PRODUCTS, type BillingProduct } from './products';
+import {
+  isTerminalOrderStatus,
+  toOrderDto,
+  type OrderDto,
+  type OrderRow,
+  type OrderStatus,
+  type PaymentChannel,
+} from './types';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ORDER_REUSE_WINDOW_MS = 30 * 60 * 1000;
+const BACKGROUND_COMPENSATION_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+export type FulfillResult =
+  | { ok: true; alreadyFulfilled: boolean; entitlement: EntitlementDto }
+  | {
+      ok: false;
+      reason: 'NOT_FOUND' | 'AMOUNT_MISMATCH' | 'INVALID_STATE';
+    };
+
+export type CreateOrderServiceResult =
+  | {
+      ok: true;
+      reused: boolean;
+      order: OrderDto;
+      payParams: Record<string, unknown>;
+      sandboxEnabled: boolean;
+    }
+  | { ok: false; status: 400 | 409 | 502; error: string };
+
+export interface SyncOrderServiceResult {
+  ok: boolean;
+  order: OrderDto;
+  entitlement: EntitlementDto;
+}
+
+export interface OrderServiceOptions {
+  sql: postgres.Sql;
+  clock?: Clock;
+  /** 所有渠道共用的网关（测试或纯沙箱模式） */
+  paymentGateway?: PaymentGateway;
+  /** 按渠道分发的网关表（T06 注册 WechatPaymentGateway / AlipayPaymentGateway） */
+  paymentGateways?: Partial<Record<PaymentChannel, PaymentGateway>>;
+  sandboxEnabled?: boolean;
+}
+
+function rowToDto(row: OrderRow): OrderDto {
+  return toOrderDto(row);
+}
+
+/**
+ * 订单与权益核心服务（规格 5.1 / 5.2 / 5.3）。
+ * 所有时间读取均通过注入 Clock，金额真值取自 BILLING_PRODUCTS。
+ */
+export class OrderService {
+  private readonly sql: postgres.Sql;
+  private readonly clock: Clock;
+  private readonly sandboxGateway: SandboxPaymentGateway;
+  private readonly paymentGateway?: PaymentGateway;
+  private readonly paymentGateways?: Partial<Record<PaymentChannel, PaymentGateway>>;
+  private readonly sandboxEnabled: boolean;
+  private readonly inFlightSyncs = new Map<string, Promise<OrderRow>>();
+  private readonly backgroundRunning = new Set<string>();
+
+  constructor(options: OrderServiceOptions) {
+    this.sql = options.sql;
+    this.clock = options.clock ?? systemClock;
+    this.sandboxGateway = new SandboxPaymentGateway(this.sql);
+    this.paymentGateway = options.paymentGateway;
+    this.paymentGateways = options.paymentGateways;
+    this.sandboxEnabled = options.sandboxEnabled ?? true;
+  }
+
+  /** 当前 provider 分发位置：T06 将真实网关注入 paymentGateways 后，这里按 order.channel 分发。 */
+  resolveGateway(channel: PaymentChannel): PaymentGateway {
+    return (
+      this.paymentGateways?.[channel] ??
+      this.paymentGateway ??
+      this.sandboxGateway
+    );
+  }
+
+  private async queryOrderRow(
+    tx: postgres.Sql | postgres.TransactionSql,
+    outTradeNo: string,
+  ): Promise<OrderRow | undefined> {
+    const rows = await tx<OrderRow[]>`
+      SELECT * FROM orders WHERE out_trade_no = ${outTradeNo} LIMIT 1
+    `;
+    return rows[0];
+  }
+
+  /**
+   * 事务内读取并惰性回落过期权益（tier != 'FREE' 且 valid_until <= now 时持久化为 FREE/null）。
+   * 返回的有效 PRO/MAX 保证 valid_until 严格大于当前 Clock 时间。
+   */
+  async getValidEntitlement(userId: number): Promise<EntitlementDto> {
+    const nowMs = this.clock.nowEpochMs();
+    return this.sql.begin(async (tx) => {
+      return this.getValidEntitlementInTx(tx, userId, nowMs);
+    });
+  }
+
+  private async getValidEntitlementInTx(
+    tx: postgres.TransactionSql,
+    userId: number,
+    nowMs: number,
+  ): Promise<EntitlementDto> {
+    await tx`
+      INSERT INTO user_entitlements (user_id, tier)
+      VALUES (${userId}, 'FREE')
+      ON CONFLICT (user_id) DO NOTHING
+    `;
+    const rows = await tx<EntitlementRow[]>`
+      SELECT user_id, tier, valid_until
+      FROM user_entitlements
+      WHERE user_id = ${userId}
+      FOR UPDATE
+    `;
+    const row = rows[0]!;
+    if (row.tier !== 'FREE') {
+      const validMs = row.valid_until ? new Date(row.valid_until).getTime() : 0;
+      if (!row.valid_until || validMs <= nowMs) {
+        await tx`
+          UPDATE user_entitlements
+          SET tier = 'FREE', valid_until = NULL, updated_at = ${new Date(nowMs)}
+          WHERE user_id = ${userId}
+        `;
+        return { tier: 'FREE', validUntil: null };
+      }
+    }
+    return toEntitlementDto(row);
+  }
+
+  async createOrder(
+    userId: number,
+    productCode: string,
+    channel: PaymentChannel,
+  ): Promise<CreateOrderServiceResult> {
+    const product = BILLING_PRODUCTS.find((p) => p.productCode === productCode);
+    if (!product || channel !== 'WECHAT' && channel !== 'ALIPAY') {
+      return { ok: false, status: 400, error: '不支持的商品或支付渠道' };
+    }
+
+    const nowMs = this.clock.nowEpochMs();
+    const nowDate = new Date(nowMs);
+    const cutoffDate = new Date(nowMs - ORDER_REUSE_WINDOW_MS);
+
+    // 1. 事务内：用户级咨询锁防并发重复建单 + Max 409 校验 + 30 分钟未支付单复用
+    const txResult = await this.sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`order_create:${userId}`}))`;
+      const entitlement = await this.getValidEntitlementInTx(tx, userId, nowMs);
+      if (product.tier === 'PRO' && entitlement.tier === 'MAX') {
+        return {
+          kind: 'max_conflict' as const,
+          error: '您已是 Max 会员，Max 到期后可开通 Pro',
+        };
+      }
+
+      const reusable = await tx<OrderRow[]>`
+        SELECT * FROM orders
+        WHERE user_id = ${userId}
+          AND plan_tier = ${product.tier}
+          AND duration_days = ${product.durationDays}
+          AND status IN ('CREATED', 'PAYING')
+          AND created_at >= ${cutoffDate}
+        ORDER BY created_at DESC
+        LIMIT 1
+      `;
+      if (reusable[0]) {
+        return { kind: 'reused' as const, order: reusable[0] };
+      }
+
+      const outTradeNo = generateOutTradeNo(nowMs);
+      const inserted = await tx<OrderRow[]>`
+        INSERT INTO orders (
+          out_trade_no, user_id, plan_tier, duration_days, amount_fen,
+          channel, status, created_at, updated_at
+        ) VALUES (
+          ${outTradeNo}, ${userId}, ${product.tier}, ${product.durationDays}, ${product.amountFen},
+          ${channel}, 'CREATED', ${nowDate}, ${nowDate}
+        )
+        RETURNING *
+      `;
+      return { kind: 'created' as const, order: inserted[0]! };
+    });
+
+    if (txResult.kind === 'max_conflict') {
+      return { ok: false, status: 409, error: txResult.error };
+    }
+
+    const gateway = this.resolveGateway(channel);
+    let createResult: CreateOrderResult;
+    try {
+      createResult = await gateway.createOrder(txResult.order, product);
+    } catch (err) {
+      logger.error({ err, outTradeNo: txResult.order.out_trade_no }, 'payment_gateway_create_order_failed');
+      return { ok: false, status: 502, error: '支付下单失败，请稍后重试' };
+    }
+
+    // 拉起支付：CREATED -> PAYING（复用单已是 PAYING 或 PAID，仅在 CREATED 时推进）
+    let latest = (await this.queryOrderRow(this.sql, txResult.order.out_trade_no))!;
+    if (latest.status === 'CREATED') {
+      const updated = await this.sql<OrderRow[]>`
+        UPDATE orders SET status = 'PAYING', updated_at = ${nowDate}
+        WHERE out_trade_no = ${latest.out_trade_no} AND status = 'CREATED'
+        RETURNING *
+      `;
+      latest = updated[0] ?? latest;
+    }
+
+    return {
+      ok: true,
+      reused: txResult.kind === 'reused',
+      order: rowToDto(latest),
+      payParams: createResult.payParams,
+      sandboxEnabled: this.sandboxEnabled,
+    };
+  }
+
+  async getOrderForUser(userId: number, outTradeNo: string): Promise<OrderDto | null> {
+    const rows = await this.sql<OrderRow[]>`
+      SELECT * FROM orders WHERE out_trade_no = ${outTradeNo} AND user_id = ${userId} LIMIT 1
+    `;
+    return rows[0] ? rowToDto(rows[0]) : null;
+  }
+
+  /**
+   * 幂等发货核心（规格 5.1、5.2）：
+   * 事务内 SELECT ... FOR UPDATE 锁订单行与用户权益行，核对渠道实付金额；
+   * 状态 CREATED/PAYING -> PAID -> FULFILLED；同档/跨档均 max(now, valid_until) + 购买天数。
+   */
+  async fulfillOrder(
+    outTradeNo: string,
+    transactionId: string,
+    paidAt: Date | number,
+    providerAmountFen: number,
+  ): Promise<FulfillResult> {
+    const nowMs = this.clock.nowEpochMs();
+    const nowDate = new Date(nowMs);
+    const paidAtDate = new Date(paidAt);
+    const paidAtSafe = Number.isNaN(paidAtDate.getTime()) ? nowDate : paidAtDate;
+
+    const result = await this.sql.begin(async (tx) => {
+      const rows = await tx<OrderRow[]>`
+        SELECT * FROM orders WHERE out_trade_no = ${outTradeNo} FOR UPDATE
+      `;
+      const order = rows[0];
+      if (!order) return { ok: false as const, reason: 'NOT_FOUND' as const };
+
+      const userId = Number(order.user_id);
+      if (order.status === 'FULFILLED') {
+        const ent = await this.getValidEntitlementInTx(tx, userId, nowMs);
+        return { ok: true as const, alreadyFulfilled: true, entitlement: ent };
+      }
+      if (order.status !== 'CREATED' && order.status !== 'PAYING' && order.status !== 'PAID') {
+        logger.warn({ outTradeNo, status: order.status }, 'fulfill_order_invalid_state');
+        return { ok: false as const, reason: 'INVALID_STATE' as const };
+      }
+
+      if (Number(order.amount_fen) !== providerAmountFen) {
+        logger.error(
+          { outTradeNo, expectedFen: Number(order.amount_fen), providerAmountFen },
+          'payment_amount_mismatch_fulfillment_rejected',
+        );
+        return { ok: false as const, reason: 'AMOUNT_MISMATCH' as const };
+      }
+
+      const currentEnt = await this.getValidEntitlementInTx(tx, userId, nowMs);
+      // 当前有效档位的 valid_until 毫秒数（FREE 或已过期则从 now 起算）
+      const baseMs =
+        currentEnt.tier !== 'FREE' && currentEnt.validUntil
+          ? Math.max(nowMs, new Date(currentEnt.validUntil).getTime())
+          : nowMs;
+      const newValidUntil = new Date(baseMs + Number(order.duration_days) * DAY_MS);
+      // Max 有效期购买 Pro 已在下单 409 拦截；兜底保护不让 Max 被 Pro 降级
+      const newTier: 'PRO' | 'MAX' =
+        currentEnt.tier === 'MAX' && order.plan_tier === 'PRO'
+          ? 'MAX'
+          : order.plan_tier;
+
+      await tx`
+        UPDATE orders
+        SET status = 'PAID', transaction_id = ${transactionId}, paid_at = ${paidAtSafe}, updated_at = ${nowDate}
+        WHERE out_trade_no = ${outTradeNo}
+      `;
+      await tx`
+        UPDATE orders
+        SET status = 'FULFILLED', fulfilled_at = ${nowDate}, updated_at = ${nowDate}
+        WHERE out_trade_no = ${outTradeNo}
+      `;
+      await tx`
+        UPDATE user_entitlements
+        SET tier = ${newTier}, valid_until = ${newValidUntil}, updated_at = ${nowDate}
+        WHERE user_id = ${userId}
+      `;
+      logger.info(
+        { outTradeNo, userId, newTier, newValidUntil, transactionId },
+        'order_fulfilled',
+      );
+      return {
+        ok: true as const,
+        alreadyFulfilled: false,
+        entitlement: { tier: newTier, validUntil: newValidUntil.toISOString() },
+      };
+    });
+
+    return result;
+  }
+
+  /**
+   * 主动查单补偿（/orders/{outTradeNo}/sync）：非终态才调网关查单，查到 SUCCESS 走 fulfillOrder。
+   * 同一订单并发 sync 自动合并去重。
+   */
+  async syncOrder(userId: number, outTradeNo: string): Promise<SyncOrderServiceResult | null> {
+    const existing = await this.sql<OrderRow[]>`
+      SELECT * FROM orders WHERE out_trade_no = ${outTradeNo} AND user_id = ${userId} LIMIT 1
+    `;
+    if (!existing[0]) return null;
+
+    const orderRow = await this.queryAndMaybeFulfill(existing[0]);
+    const freshRows = await this.sql<OrderRow[]>`
+      SELECT * FROM orders WHERE out_trade_no = ${outTradeNo} LIMIT 1
+    `;
+    const fresh = freshRows[0] ?? orderRow;
+    const entitlement = await this.getValidEntitlement(userId);
+    return { ok: true, order: rowToDto(fresh), entitlement };
+  }
+
+  private queryAndMaybeFulfill(order: OrderRow): Promise<OrderRow> {
+    const outTradeNo = order.out_trade_no;
+    if (isTerminalOrderStatus(order.status)) {
+      return Promise.resolve(order);
+    }
+    const inflight = this.inFlightSyncs.get(outTradeNo);
+    if (inflight) return inflight;
+
+    const task = (async () => {
+      try {
+        const gateway = this.resolveGateway(order.channel);
+        const q = await gateway.queryOrder(outTradeNo);
+        if (q.status === 'SUCCESS') {
+          const fulfill = await this.fulfillOrder(
+            outTradeNo,
+            q.transactionId ?? `sync_tx_${outTradeNo}`,
+            this.clock.nowEpochMs(),
+            q.paidAmountFen ?? Number(order.amount_fen),
+          );
+          if (!fulfill.ok) {
+            logger.error({ outTradeNo, reason: fulfill.reason }, 'sync_fulfill_failed');
+          }
+        }
+      } catch (err) {
+        logger.error({ err, outTradeNo }, 'sync_query_order_failed');
+      } finally {
+        this.inFlightSyncs.delete(outTradeNo);
+      }
+      return (await this.queryOrderRow(this.sql, outTradeNo))!;
+    })();
+
+    this.inFlightSyncs.set(outTradeNo, task);
+    return task;
+  }
+
+  /**
+   * GET /me/entitlement：先惰性到期回落返回当前权益，同时 fire-and-forget 触发 48h 内 PAYING 订单后台查单补偿。
+   * 不阻塞接口返回；同订单后台查重通过 backgroundRunning + inFlightSyncs 去重。
+   */
+  async getEntitlementWithCompensation(userId: number): Promise<EntitlementDto> {
+    const entitlement = await this.getValidEntitlement(userId);
+    const cutoff = new Date(this.clock.nowEpochMs() - BACKGROUND_COMPENSATION_WINDOW_MS);
+    void this.sql<OrderRow[]>`
+      SELECT * FROM orders
+      WHERE user_id = ${userId}
+        AND status IN ('CREATED', 'PAYING')
+        AND created_at >= ${cutoff}
+    `
+      .then((orders) => {
+        for (const order of orders) {
+          if (this.backgroundRunning.has(order.out_trade_no)) continue;
+          this.backgroundRunning.add(order.out_trade_no);
+          void this.queryAndMaybeFulfill(order)
+            .catch((err) => logger.error({ err, outTradeNo: order.out_trade_no }, 'bg_compensation_failed'))
+            .finally(() => {
+              this.backgroundRunning.delete(order.out_trade_no);
+            });
+        }
+      })
+      .catch((err) => logger.error({ err, userId }, 'bg_compensation_scan_failed'));
+    return entitlement;
+  }
+
+  /** 每日定时对账可调用：扫描 2–48 小时前仍为 PAYING 的订单主动查单（不在 createApp 内自动起 timer）。 */
+  async reconcileStuckPayingOrders(): Promise<number> {
+    const nowMs = this.clock.nowEpochMs();
+    const newerThan = new Date(nowMs - BACKGROUND_COMPENSATION_WINDOW_MS);
+    const olderThan = new Date(nowMs - 2 * 60 * 60 * 1000);
+    const rows = await this.sql<OrderRow[]>`
+      SELECT * FROM orders
+      WHERE status = 'PAYING' AND created_at >= ${newerThan} AND created_at <= ${olderThan}
+      ORDER BY created_at ASC
+      LIMIT 200
+    `;
+    for (const row of rows) {
+      await this.queryAndMaybeFulfill(row);
+    }
+    return rows.length;
+  }
+}
+
+function generateOutTradeNo(nowMs: number): string {
+  const d = new Date(nowMs);
+  const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+  const stamp = `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`;
+  const suffix = randomBytes(4).toString('hex').toUpperCase();
+  return `FM${stamp}${suffix}`;
+}
+
+export type { PaymentGatewayResolver, OrderStatus, BillingProduct };

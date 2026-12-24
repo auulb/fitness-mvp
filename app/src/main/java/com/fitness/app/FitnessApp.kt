@@ -28,6 +28,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fitness.feature.billing.ui.LoginSheet
+import com.fitness.feature.billing.ui.PaywallSheet
 import com.fitness.feature.billing.ui.ProfileScreen
 import com.fitness.feature.enterprise.EnterpriseScreen
 import com.fitness.feature.home.HomeScreen
@@ -89,10 +90,11 @@ fun FitnessApp() {
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = bottomTabs.any { it.route == currentRoute }
     var showLoginSheet by remember { mutableStateOf(false) }
+    var showPaywallSheet by remember { mutableStateOf(false) }
 
-    // T03 统一付费墙回调汇聚点：当前临时跳「我的」价格占位；T05 在此替换为 PaywallSheet 弹层即可全局生效
+    // T03/T08 统一付费墙回调汇聚点：打开三档定价弹层 PaywallSheet（计划详情、动作库/详情升级、统计月度锁卡等共用）
     val onShowPaywall: () -> Unit = {
-        navController.navigate(FitnessRoutes.PROFILE) { launchSingleTop = true }
+        showPaywallSheet = true
     }
 
     Scaffold(
@@ -189,6 +191,9 @@ fun FitnessApp() {
             composable(FitnessRoutes.PROFILE) {
                 ProfileScreen(
                     onEnterpriseClick = { navController.navigate(FitnessRoutes.ENTERPRISE) },
+                    onUpgradeClick = onShowPaywall,
+                    // T06：「我的订单」列表页挂载点，可将此回调替换为导航到订单列表路由
+                    onMyOrdersClick = {},
                 )
             }
             composable(FitnessRoutes.ENTERPRISE) {
@@ -203,6 +208,16 @@ fun FitnessApp() {
         LoginSheet(
             onDismiss = { showLoginSheet = false },
             onSuccess = { showLoginSheet = false },
+        )
+    }
+
+    if (showPaywallSheet) {
+        PaywallSheet(
+            onDismiss = { showPaywallSheet = false },
+            onNavigateEnterprise = {
+                showPaywallSheet = false
+                navController.navigate(FitnessRoutes.ENTERPRISE) { launchSingleTop = true }
+            },
         )
     }
 }

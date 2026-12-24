@@ -76,4 +76,19 @@ object NetworkModule {
     @Singleton
     fun provideWorkoutSyncApi(retrofit: Retrofit): WorkoutSyncApi =
         retrofit.create(WorkoutSyncApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideOrderApi(retrofit: Retrofit): com.fitness.core.network.api.OrderApi =
+        retrofit.create(com.fitness.core.network.api.OrderApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideEntitlementApi(retrofit: Retrofit): com.fitness.core.network.api.EntitlementApi =
+        retrofit.create(com.fitness.core.network.api.EntitlementApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSandboxPayApi(retrofit: Retrofit): com.fitness.core.network.api.SandboxPayApi =
+        retrofit.create(com.fitness.core.network.api.SandboxPayApi::class.java)
 }

@@ -42,12 +42,23 @@ import com.fitness.feature.billing.data.BillingProduct
 fun ProfileScreen(
     modifier: Modifier = Modifier,
     onEnterpriseClick: () -> Unit = {},
+    onUpgradeClick: () -> Unit = {},
+    onMyOrdersClick: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showLoginSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.refreshAuthState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is ProfileEvent.Toast -> android.widget.Toast.makeText(context, event.message, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     ProfileContent(
         state = state,
@@ -56,6 +67,8 @@ fun ProfileScreen(
         modifier = modifier,
         onLoginClick = { showLoginSheet = true },
         onSyncNowClick = viewModel::syncNow,
+        onUpgradeClick = onUpgradeClick,
+        onMyOrdersClick = onMyOrdersClick,
     )
 
     if (showLoginSheet) {
@@ -77,6 +90,8 @@ fun ProfileContent(
     modifier: Modifier = Modifier,
     onLoginClick: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
+    onUpgradeClick: () -> Unit = {},
+    onMyOrdersClick: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -114,6 +129,12 @@ fun ProfileContent(
             state = state,
             onLoginClick = onLoginClick,
             onSyncNowClick = onSyncNowClick,
+        )
+
+        MemberCard(
+            state = state,
+            onUpgradeClick = onUpgradeClick,
+            onMyOrdersClick = onMyOrdersClick,
         )
 
         Text(
@@ -157,7 +178,7 @@ fun ProfileContent(
         }
 
         state.products.forEach { product ->
-            BillingProductCard(product = product)
+            BillingProductCard(product = product, onClick = onUpgradeClick)
         }
 
         if (state.isLocalFallbackPrice && !state.isLoading) {
@@ -251,7 +272,66 @@ private fun AccountSyncCard(
 }
 
 @Composable
-private fun BillingProductCard(product: BillingProduct) {
+private fun MemberCard(
+    state: ProfileUiState,
+    onUpgradeClick: () -> Unit,
+    onMyOrdersClick: () -> Unit,
+) {
+    val accent = if (state.currentTierCode == "MAX") FitnessMaxAccent else FitnessAccent
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("profile_member_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "当前档位：${state.currentTier}",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = accent,
+                )
+                Text(
+                    text = state.expirySummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("profile_expiry_summary"),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onUpgradeClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("profile_upgrade_button"),
+                ) {
+                    Text("续费/升级")
+                }
+                OutlinedButton(
+                    onClick = onMyOrdersClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("profile_my_orders_entry"),
+                ) {
+                    Text("我的订单")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BillingProductCard(product: BillingProduct, onClick: () -> Unit = {}) {
     val accent = if (product.tier == "MAX") FitnessMaxAccent else FitnessAccent
     val title = when (product.productCode) {
         "PRO_MONTH" -> "Pro 月卡"
@@ -261,6 +341,7 @@ private fun BillingProductCard(product: BillingProduct) {
         else -> "${product.tier} ${product.productCode}"
     }
     Card(
+        onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()
