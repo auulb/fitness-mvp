@@ -32,6 +32,7 @@ import com.fitness.feature.billing.ui.PaywallSheet
 import com.fitness.feature.billing.ui.ProfileScreen
 import com.fitness.feature.enterprise.EnterpriseScreen
 import com.fitness.feature.home.HomeScreen
+import com.fitness.feature.home.adaptive.AdaptivePlanScreen
 import com.fitness.feature.home.plan.PlanDetailScreen
 import com.fitness.feature.home.plan.PlanLibraryScreen
 import com.fitness.feature.workout.navigation.ExerciseLibraryNavHost
@@ -45,6 +46,7 @@ object FitnessRoutes {
     const val EXERCISE_LIBRARY = "exercise_library"
     const val PROFILE = "profile"
     const val ENTERPRISE = "enterprise"
+    const val ADAPTIVE_PLAN = "adaptive_plan"
 
     const val PLAN_DETAIL = "plan_detail"
     const val ARG_PLAN_ID = "planId"
@@ -130,6 +132,7 @@ fun FitnessApp() {
                         navController.navigate(FitnessRoutes.workoutSession(planId, dayIndex))
                     },
                     onNavigateToStats = { navController.navigate(FitnessRoutes.stats()) },
+                    onAdaptivePlanClick = { navController.navigate(FitnessRoutes.ADAPTIVE_PLAN) },
                 )
             }
             composable(FitnessRoutes.PLAN_LIBRARY) {
@@ -194,6 +197,12 @@ fun FitnessApp() {
                     onUpgradeClick = onShowPaywall,
                     // T06：「我的订单」列表页挂载点，可将此回调替换为导航到订单列表路由
                     onMyOrdersClick = {},
+                )
+            }
+            composable(FitnessRoutes.ADAPTIVE_PLAN) {
+                AdaptivePlanScreen(
+                    onShowPaywall = onShowPaywall,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(FitnessRoutes.ENTERPRISE) {

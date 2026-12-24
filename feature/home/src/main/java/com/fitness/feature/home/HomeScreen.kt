@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.core.database.entity.TrainingPlanEntity
 import com.fitness.core.ui.theme.FitnessAccent
 import com.fitness.core.ui.theme.FitnessMaxAccent
+import com.fitness.feature.home.adaptive.AdaptivePlanEntryCard
 
 @Composable
 fun HomeScreen(
@@ -51,6 +52,7 @@ fun HomeScreen(
     onOpenPlan: (Int) -> Unit = {},
     onStartWorkout: (Int, Int) -> Unit = { _, _ -> },
     onNavigateToStats: () -> Unit = {},
+    onAdaptivePlanClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -116,6 +118,9 @@ fun HomeScreen(
                 }
             }
         }
+
+        // T07：Max 自适应计划入口卡
+        AdaptivePlanEntryCard(onClick = onAdaptivePlanClick)
 
         // 本周打卡 7 格圆点
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
