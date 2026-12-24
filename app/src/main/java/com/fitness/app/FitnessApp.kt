@@ -3,6 +3,7 @@ package com.fitness.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
@@ -23,10 +24,12 @@ import com.fitness.feature.billing.ui.ProfileScreen
 import com.fitness.feature.enterprise.EnterpriseScreen
 import com.fitness.feature.home.HomeScreen
 import com.fitness.feature.workout.WorkoutScreen
+import com.fitness.feature.workout.navigation.ExerciseLibraryNavHost
 
 object FitnessRoutes {
     const val HOME = "home"
     const val WORKOUT = "workout"
+    const val EXERCISE_LIBRARY = "exercise_library"
     const val PROFILE = "profile"
     const val ENTERPRISE = "enterprise"
 }
@@ -40,6 +43,7 @@ private data class BottomTab(
 private val bottomTabs = listOf(
     BottomTab(FitnessRoutes.HOME, "首页", Icons.Filled.Home),
     BottomTab(FitnessRoutes.WORKOUT, "训练", Icons.Filled.FitnessCenter),
+    BottomTab(FitnessRoutes.EXERCISE_LIBRARY, "动作库", Icons.AutoMirrored.Filled.ViewList),
     BottomTab(FitnessRoutes.PROFILE, "我的", Icons.Filled.Person),
 )
 
@@ -88,7 +92,19 @@ fun FitnessApp() {
                 )
             }
             composable(FitnessRoutes.WORKOUT) {
-                WorkoutScreen()
+                WorkoutScreen(
+                    onNavigateToExerciseLibrary = {
+                        navController.navigate(FitnessRoutes.EXERCISE_LIBRARY) { launchSingleTop = true }
+                    },
+                )
+            }
+            composable(FitnessRoutes.EXERCISE_LIBRARY) {
+                ExerciseLibraryNavHost(
+                    // T02 预览占位：先跳「我的」查看价格卡片；T05 在此替换为 PaywallSheet 弹层
+                    onUpgradeClick = {
+                        navController.navigate(FitnessRoutes.PROFILE) { launchSingleTop = true }
+                    },
+                )
             }
             composable(FitnessRoutes.PROFILE) {
                 ProfileScreen(
