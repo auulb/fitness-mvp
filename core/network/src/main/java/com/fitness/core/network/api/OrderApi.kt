@@ -3,6 +3,7 @@ package com.fitness.core.network.api
 import com.fitness.core.network.dto.CreateOrderRequest
 import com.fitness.core.network.dto.CreateOrderResponse
 import com.fitness.core.network.dto.MeEntitlementDto
+import com.fitness.core.network.dto.MyOrdersResponse
 import com.fitness.core.network.dto.OrderStatusDto
 import com.fitness.core.network.dto.SandboxCallbackRequest
 import com.fitness.core.network.dto.SandboxMarkPaidRequest
@@ -23,6 +24,9 @@ interface OrderApi {
         @Path("outTradeNo") outTradeNo: String,
         @Body body: Map<String, String> = emptyMap(),
     ): OrderStatusDto
+
+    @GET("api/v1/me/orders")
+    suspend fun listMyOrders(): MyOrdersResponse
 }
 
 interface EntitlementApi {

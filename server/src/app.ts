@@ -11,6 +11,10 @@ import { createAuthMiddleware, type AuthVariables } from './modules/auth/middlew
 import { createWorkoutSyncRoutes } from './modules/workout/routes';
 import { createClock, type Clock } from './modules/billing/clock';
 import type { PaymentGateway } from './modules/billing/gateway';
+import { WechatPaymentGateway, type WechatCallbackVerifier } from './modules/billing/wechat-gateway';
+import { AlipayPaymentGateway, type AlipayCallbackVerifier } from './modules/billing/alipay-gateway';
+import type { PaymentAlertHook } from './modules/billing/payment-config';
+import { buildPaymentGatewaysFromEnv } from './modules/billing/payment-env';
 import {
   createOrderProtectedRoutes,
   createPublicCallbackRoutes,
@@ -50,6 +54,15 @@ export interface CreateAppOptions {
   paymentGateways?: Partial<Record<PaymentChannel, PaymentGateway>>;
   /** 沙箱支付开关：默认非 production 开启，production 关闭（除非显式 true） */
   enableSandboxPay?: boolean;
+  /** T06：可选外部传入共享 OrderService（便于 index.ts 持有引用起每日对账定时器） */
+  orderService?: OrderService;
+  /** T06：覆盖支付环境变量来源（默认 process.env），测试可传自定义 env */
+  paymentEnv?: NodeJS.ProcessEnv;
+  /** T06：显式注入回调验签器（默认从解析出的 Wechat/Alipay 网关自动取得） */
+  wechatCallbackVerifier?: WechatCallbackVerifier;
+  alipayCallbackVerifier?: AlipayCallbackVerifier;
+  paymentAlertWebhookUrl?: string;
+  paymentAlertHook?: PaymentAlertHook;
 }
 
 export function createApp(options: CreateAppOptions = {}) {
@@ -112,20 +125,66 @@ export function createApp(options: CreateAppOptions = {}) {
       : process.env.NODE_ENV !== 'production');
 
   const clock = options.clock ?? createClock(options.now);
-  const orderService = new OrderService({
-    sql,
-    clock,
-    paymentGateway: options.paymentGateway,
-    paymentGateways: options.paymentGateways,
-    sandboxEnabled: enableSandboxPay,
-  });
+  // 环境变量具备真实微信/支付宝配置时自动构造真实网关；options.paymentGateways 显式注入优先于 env 自动装配
+  const envGateways = buildPaymentGatewaysFromEnv({ env: options.paymentEnv ?? process.env, clock });
+  const mergedGateways: Partial<Record<PaymentChannel, PaymentGateway>> = {
+    ...(envGateways.WECHAT ? { WECHAT: envGateways.WECHAT } : {}),
+    ...(envGateways.ALIPAY ? { ALIPAY: envGateways.ALIPAY } : {}),
+    ...(options.paymentGateways?.WECHAT ? { WECHAT: options.paymentGateways.WECHAT } : {}),
+    ...(options.paymentGateways?.ALIPAY ? { ALIPAY: options.paymentGateways.ALIPAY } : {}),
+  };
+  const orderService =
+    options.orderService ??
+    new OrderService({
+      sql,
+      clock,
+      paymentGateway: options.paymentGateway,
+      paymentGateways: mergedGateways,
+      sandboxEnabled: enableSandboxPay,
+    });
+
+  // 回调验签器：显式选项 > 当前渠道解析出的真实网关实例；未配置密钥/网关时对应公开路由不挂载（404 安全关闭）
+  const resolvedWechatGw = orderService.resolveGateway('WECHAT');
+  const resolvedAlipayGw = orderService.resolveGateway('ALIPAY');
+  const wechatCallbackVerifier =
+    options.wechatCallbackVerifier ??
+    (resolvedWechatGw instanceof WechatPaymentGateway ? resolvedWechatGw : undefined);
+  const alipayCallbackVerifier =
+    options.alipayCallbackVerifier ??
+    (resolvedAlipayGw instanceof AlipayPaymentGateway ? resolvedAlipayGw : undefined);
+
+  const alertHookFns = new Set<PaymentAlertHook>();
+  if (options.paymentAlertHook) alertHookFns.add(options.paymentAlertHook);
+  if (resolvedWechatGw instanceof WechatPaymentGateway && resolvedWechatGw.alertHook) {
+    alertHookFns.add(resolvedWechatGw.alertHook);
+  }
+  if (resolvedAlipayGw instanceof AlipayPaymentGateway && resolvedAlipayGw.alertHook) {
+    alertHookFns.add(resolvedAlipayGw.alertHook);
+  }
+  const combinedAlertHook: PaymentAlertHook | undefined =
+    alertHookFns.size > 0
+      ? (event) => {
+          for (const fn of alertHookFns) void fn(event);
+        }
+      : undefined;
+  const paymentAlertWebhookUrl =
+    options.paymentAlertWebhookUrl ?? (process.env.PAYMENT_ALERT_WEBHOOK_URL?.trim() || undefined);
 
   // 公开回调与沙箱 dev 路由必须挂在 JWT protectedV1 之前，确保绝不套入 JWT 中间件
+  app.route(
+    '/api/v1/callbacks',
+    createPublicCallbackRoutes({
+      sql,
+      orderService,
+      clock,
+      enableSandboxPay,
+      ...(wechatCallbackVerifier ? { wechatCallbackVerifier } : {}),
+      ...(alipayCallbackVerifier ? { alipayCallbackVerifier } : {}),
+      ...(paymentAlertWebhookUrl ? { alertWebhookUrl: paymentAlertWebhookUrl } : {}),
+      ...(combinedAlertHook ? { alertHook: combinedAlertHook } : {}),
+    }),
+  );
   if (enableSandboxPay) {
-    app.route(
-      '/api/v1/callbacks',
-      createPublicCallbackRoutes({ sql, orderService, clock, enableSandboxPay }),
-    );
     app.route(
       '/api/v1/sandbox',
       createSandboxDevRoutes({ sql, clock }),
@@ -139,6 +198,10 @@ export function createApp(options: CreateAppOptions = {}) {
   meGroup.get('/entitlement', async (c) => {
     const entitlement = await orderService.getEntitlementWithCompensation(c.get('userId'));
     return c.json(entitlement);
+  });
+  meGroup.get('/orders', async (c) => {
+    const orders = await orderService.listOrdersForUser(c.get('userId'));
+    return c.json({ orders });
   });
   app.route('/api/v1/me', meGroup);
 

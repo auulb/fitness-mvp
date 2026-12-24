@@ -42,6 +42,10 @@ dependencies {
     implementation(libs.okhttp.logging.interceptor)
     implementation(libs.kotlinx.coroutines.android)
 
+    // T06 支付 SDK：仅封装在支付网关桥内部按需懒调用，不在 Application.onCreate 初始化
+    api(libs.wechat.sdk.android)
+    implementation(libs.alipay.sdk.android)
+
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 

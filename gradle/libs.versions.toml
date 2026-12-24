@@ -84,6 +84,10 @@ androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTes
 androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espresso" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 
+# T06 支付 SDK（仅追加新 alias，不修改既有 alias 或版本）
+wechat-sdk-android = { module = "com.tencent.mm.opensdk:wechat-sdk-android", version = "6.8.34" }
+alipay-sdk-android = { module = "com.alipay.sdk:alipaysdk-android", version = "15.8.17" }
+
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
