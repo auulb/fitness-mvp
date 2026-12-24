@@ -14,6 +14,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -24,6 +27,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.fitness.feature.billing.ui.LoginSheet
 import com.fitness.feature.billing.ui.ProfileScreen
 import com.fitness.feature.enterprise.EnterpriseScreen
 import com.fitness.feature.home.HomeScreen
@@ -84,6 +88,7 @@ fun FitnessApp() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = bottomTabs.any { it.route == currentRoute }
+    var showLoginSheet by remember { mutableStateOf(false) }
 
     // T03 统一付费墙回调汇聚点：当前临时跳「我的」价格占位；T05 在此替换为 PaywallSheet 弹层即可全局生效
     val onShowPaywall: () -> Unit = {
@@ -175,6 +180,7 @@ fun FitnessApp() {
                 StatsScreen(
                     onShowPaywall = onShowPaywall,
                     onBack = { navController.popBackStack() },
+                    onCloudBackupClick = { showLoginSheet = true },
                 )
             }
             composable(FitnessRoutes.EXERCISE_LIBRARY) {
@@ -191,5 +197,12 @@ fun FitnessApp() {
                 )
             }
         }
+    }
+
+    if (showLoginSheet) {
+        LoginSheet(
+            onDismiss = { showLoginSheet = false },
+            onSuccess = { showLoginSheet = false },
+        )
     }
 }

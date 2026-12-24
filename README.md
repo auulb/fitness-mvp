@@ -145,3 +145,40 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
 - **权益抽象（供 T05 替换）**：接口 `com.fitness.core.database.entitlement.EntitlementProvider`（`Tier` 枚举 `FREE/PRO/MAX` 同包），默认 `@Binds` 在 `com.fitness.core.database.di.EntitlementModule` 绑定到 `PreviewEntitlementProvider`（默认 FREE，可 `setPreviewTier(Tier)` 或动作库右上角「预览档位」胶囊切换）。T05 接入真实权益源时修改 `EntitlementModule` 绑定目标即可。
 - **页面与路由**：`com.fitness.feature.workout.ui.ExerciseLibraryScreen` / `ExerciseDetailScreen` / `ExerciseDetailViewModel`；内部路由 `ExerciseLibraryRoutes`（`exercise_library`、`exercise_detail/{exerciseId}`）由 `ExerciseLibraryNavHost(onUpgradeClick)` 承载；`:app` 路由为 `FitnessRoutes.EXERCISE_LIBRARY`（底部「动作库」Tab 与「训练」页入口均可进入）。
 - **测试**：`ExerciseDaoTest`（Room 预置/过滤/替代/<16ms 基准）、`ExerciseDetailViewModelTest`（Free 锁前 2 步与 PRO 解锁）、`ExerciseSeedIntegrityTest`（文案条数与 Lottie/WebP 资源合法性）。
+
+---
+
+## 5. 双通道登录与打卡云同步（T04）
+
+### 后端 API（前缀 `/api/v1`，迁移文件 `server/migrations/003_auth_workout_sync.sql`）
+- `POST /api/v1/auth/sms/send`：入参 `{ phone }`（11 位大陆手机号 `^1[3-9]\d{9}$`）。6 位验证码、5 分钟过期、单手机号 60s 限发 1 条（超限 429，附 `resendAfter`）、24h 滚动窗口上限 10 条（超限 429）。成功返回 `200 { ok: true, expiresIn: 300, resendAfter: 60 }`。
+  - 短信通道抽象 `SmsSender`（`server/src/modules/auth/sms.ts`），默认 `ConsoleSmsSender` 打日志；测试/联调可通过 `createApp({ smsSender, now })` 注入发送器与时钟（`now: () => number`，epoch ms），无需 sleep。
+  - `debugCode` 可见性：默认在 `NODE_ENV !== 'production'` 或 `SMS_EXPOSE_CODE_IN_DEV=true` 时响应附带 `debugCode`；生产（`NODE_ENV=production`）不返回。
+- `POST /api/v1/auth/sms/login`：入参 `{ phone, code }`。校验成功即一次性消费（`used_at` 置位，重放 400），错误码或过期码返回 `400 { error: '验证码错误或已过期' }`。事务内按手机号咨询锁查/建用户并确保 `user_entitlements` 存在（新用户 `FREE` 行）。
+- `POST /api/v1/auth/wechat`：入参 `{ code }`。`WechatAuthClient.exchangeCode(code): Promise<string /* openid */>`：配置 `WECHAT_APP_ID`/`WECHAT_APP_SECRET` 走微信 `sns/oauth2/access_token`；显式 `DEV_AUTH_MOCK=true`（或测试传 `createApp({ devAuthMock: true })`）启用 `MockWechatAuthClient`（code → 确定性 `mock_openid_*`），`src/index.ts` 默认 `false`。未配置任何通道返回 503。
+- 登录成功响应（`/auth/wechat` 与 `/auth/sms/login` 一致）：
+  ```json
+  {
+    "accessToken": "<JWT>",
+    "refreshToken": "<JWT>",
+    "user": { "id": 1, "nickname": "健身用户", "phone": "138...", "maskedPhone": "138****..." },
+    "entitlement": { "tier": "FREE", "validUntil": null }
+  }
+  ```
+- JWT 与鉴权：`createAuthMiddleware({ sql, jwtSecret? })`（`server/src/modules/auth/middleware.ts`，基于 `hono/jwt` HS256）。密钥取 `options.jwtSecret ?? process.env.JWT_SECRET ?? 开发默认值`。校验签名、`exp`、`type === 'access'`，并查 `users` 行存在（**账号删除后旧 accessToken 立即 401**，供 T10 注销复用）。通过后当前用户 ID 用 **`c.get('userId')`**（`number`）读取。受保护路由子应用泛型用 `Hono<{ Variables: AuthVariables }>`。
+- `GET /api/v1/me/entitlement`（Token）：本票据基础实现返回 `{ tier, validUntil }`（`validUntil` 为 ISO 字符串或 `null`）。T05 在此扩展有效期顺延/查询补偿（权益 service 在 `server/src/modules/auth/service.ts` 的 `getUserEntitlement` / `ensureEntitlementAndGet`）。`POST /orders` 与 `GET /orders/:id`（T05）可直接复用 `createAuthMiddleware` 保护并用 `c.get('userId')` 取用户。
+- `POST /api/v1/workout-records/sync`（Token）：入参 `{ records: [{ clientUuid, planSlug?, durationSeconds?, completedSets?, volumeKg?, bodyParts? (string 或 string[]), finishedAtEpochMs }] }`（camelCase，单次 ≤500 条）。按 `UNIQUE (user_id, client_uuid)` 执行 `ON CONFLICT (user_id, client_uuid) DO NOTHING` 幂等合并，返回 `{ records: [...服务端该用户最新全量记录（camelCase，含 finishedAtEpochMs）...], serverTime }`。不同用户可拥有相同 `clientUuid` 而互不冲突。
+
+### 安卓（复用 Room v3，不改表结构；Token 存 SharedPreferences）
+- `:core:network`：
+  - `com.fitness.core.network.auth.TokenStore`：`getAccessToken(): String?`、`getRefreshToken(): String?`、`saveTokens(accessToken: String, refreshToken: String)`、`clear()`；默认 Hilt 绑定 `SharedPreferencesTokenStore`，测试可用 `InMemoryTokenStore`。
+  - `AuthInterceptor`：非 `/api/v1/auth/` 路径自动附 `Authorization: Bearer ...`；401 时仅当请求所带 token 仍等于当前 TokenStore token 时清理（避免误清新登录 token），已加入 `NetworkModule.provideOkHttpClient`。
+  - `AuthApi`（`wechatLogin` / `sendSmsCode` / `smsLogin`）、`WorkoutSyncApi`（`syncWorkoutRecords`），baseUrl 沿用 `BuildConfig.API_BASE_URL`。
+  - `WechatBridge`（`isWechatInstalled()` / `requestAuthCode()`）：默认 `DefaultWechatBridge` 返回 `false` 不拉起（避免未接 SDK 点了无反应），`<queries>` 已声明 `com.tencent.mm`；T06 接入真实 SDK 时替换 `AuthBridgeModule` 绑定。
+- `:core:database` `WorkoutRecordDao` 新增：`getUnsynced()`、`countUnsynced()`、`observeUnsyncedCount(): Flow<Int>`、`markSyncedByClientUuids(uuids)`（同时更新 `isSynced=1` 与 `uploadedToCloud=1`）。
+- `:feature:billing`：
+  - `com.fitness.feature.billing.data.AuthState`：`isLoggedIn: Boolean`、`userId: Long?`、`nickname: String?`、`phone: String?`、`maskedPhone: String?`、`tier: String`、`displayLabel: String`。
+  - `com.fitness.feature.billing.data.AuthRepository`（Hilt 绑定 `AuthRepositoryImpl`）：`authState: StateFlow<AuthState>`、`suspend fun loginWithWechat(code: String): Result<AuthState>`、`suspend fun sendSmsCode(phone: String): Result<Int>`（返回重发秒数）、`suspend fun loginWithSms(phone: String, code: String): Result<AuthState>`、`logout()`、`refreshAuthState()`。
+  - `WorkoutSyncCoordinator`（`WorkoutSyncer` 接口）：`syncUnsyncedRecords(): SyncResult`（查询 `isSynced=false` 上传，服务端确认 `clientUuid` 后本地批量标记已同步；网络/服务异常保留本地未同步可重试）。
+  - `LoginSheet(onDismiss: () -> Unit, onSuccess: () -> Unit, modifier: Modifier = Modifier, viewModel: LoginViewModel = hiltViewModel())`（`com.fitness.feature.billing.ui.LoginSheet`）：T05 购买未登录时直接调用弹层，成功后 `onSuccess` 回调内继续购买流程即可。`LoginViewModel` 在登录成功后自动触发本地未同步记录上传。
+  - 触发入口：「我的」Profile 顶部账号卡片「点击登录」、本地有未同步记录提示「登录可云端备份」，以及统计页「登录可云端备份」横幅（回调至 `FitnessApp` 弹出统一 `LoginSheet`）。保留四档价格卡片与所有 T03 路由。
