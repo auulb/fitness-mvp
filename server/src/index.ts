@@ -6,7 +6,7 @@ import { runMigrations } from './migrate';
 
 async function main() {
   await runMigrations({ databaseUrl: config.DATABASE_URL });
-  const app = createApp();
+  const app = createApp({ startRetryWorker: true });
   const server = serve(
     { fetch: app.fetch, port: config.PORT, hostname: config.HOST },
     (info) => {
