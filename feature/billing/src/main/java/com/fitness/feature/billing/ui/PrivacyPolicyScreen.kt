@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fitness.core.ui.privacy.PrivacyPolicyContent
+import com.fitness.feature.billing.BuildConfig
 
 /** 内置「隐私政策与第三方 SDK 清单」查看页（路由 privacy_policy）。 */
 @Composable
@@ -50,7 +51,7 @@ fun PrivacyPolicyScreen(
         }
         Card(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = PrivacyPolicyContent.FULL_TEXT,
+                text = PrivacyPolicyContent.fullText(BuildConfig.SUPPORT_EMAIL),
                 modifier = Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )

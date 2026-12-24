@@ -31,7 +31,7 @@ fun isOrderNonTerminal(status: String): Boolean =
 
 fun orderPlanTitle(order: OrderStatusDto): String {
     val tier = when {
-        order.planTier.equals("MAX", ignoreCase = true) || order.productCode.startsWith("MAX") -> "Max"
+        order.planTier.equals("MAX", ignoreCase = true) -> "Max"
         else -> "Pro"
     }
     val period = when {

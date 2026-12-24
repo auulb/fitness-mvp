@@ -1,7 +1,6 @@
 package com.fitness.feature.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -44,19 +44,22 @@ import com.fitness.core.database.entity.TrainingPlanEntity
 import com.fitness.core.ui.theme.FitnessAccent
 import com.fitness.core.ui.theme.FitnessMaxAccent
 import com.fitness.feature.home.adaptive.AdaptivePlanEntryCard
+import com.fitness.feature.home.adaptive.AdaptivePlanEntryViewModel
 
 @Composable
 fun HomeScreen(
     onNavigateToProfile: () -> Unit = {},
-    onNavigateToPlanLibrary: () -> Unit = {},
+    onNavigateToPlanLibrary: (String?) -> Unit = {},
     onOpenPlan: (Int) -> Unit = {},
     onStartWorkout: (Int, Int) -> Unit = { _, _ -> },
     onNavigateToStats: () -> Unit = {},
     onAdaptivePlanClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
+    adaptiveEntryViewModel: AdaptivePlanEntryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val adaptiveState by adaptiveEntryViewModel.uiState.collectAsStateWithLifecycle()
 
     Column(
         modifier = modifier
@@ -75,15 +78,20 @@ fun HomeScreen(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(50),
-                modifier = Modifier.clickable { viewModel.cyclePreviewTier() },
+                modifier = Modifier.testTag("home_tier_badge"),
             ) {
                 Text(
-                    text = "${state.tier.displayName} 档 · 切换预览",
+                    text = formatHomeTierBadge(state.tier, state.validUntilEpochMs),
                     color = FitnessAccent,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
+        }
+
+        // Max 用户已有缓存自适应计划时，「本周自适应计划」卡置顶在「今日训练」上方
+        if (adaptiveState.isMax && adaptiveState.hasCachedPlan) {
+            AdaptivePlanEntryCard(onClick = onAdaptivePlanClick)
         }
 
         // 今日训练卡片
@@ -107,11 +115,11 @@ fun HomeScreen(
                         Button(onClick = { onStartWorkout(rec.id, 1) }, modifier = Modifier.fillMaxWidth()) {
                             Text("开始今日推荐训练")
                         }
-                        OutlinedButton(onClick = onNavigateToPlanLibrary, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { onNavigateToPlanLibrary(null) }, modifier = Modifier.fillMaxWidth()) {
                             Text("换一套计划")
                         }
                     } else {
-                        Button(onClick = onNavigateToPlanLibrary, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { onNavigateToPlanLibrary(null) }, modifier = Modifier.fillMaxWidth()) {
                             Text("去计划库选计划")
                         }
                     }
@@ -119,8 +127,10 @@ fun HomeScreen(
             }
         }
 
-        // T07：Max 自适应计划入口卡
-        AdaptivePlanEntryCard(onClick = onAdaptivePlanClick)
+        // T07：Max 自适应计划入口卡（非置顶场景展示在原位置）
+        if (!(adaptiveState.isMax && adaptiveState.hasCachedPlan)) {
+            AdaptivePlanEntryCard(onClick = onAdaptivePlanClick)
+        }
 
         // 本周打卡 7 格圆点
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -138,7 +148,7 @@ fun HomeScreen(
             Text("按目标练", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("增肌", "减脂", "塑形", "拉伸").forEach { goal ->
-                    OutlinedButton(onClick = onNavigateToPlanLibrary, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                    OutlinedButton(onClick = { onNavigateToPlanLibrary(goal) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         Text(goal)
                     }
                 }
@@ -148,7 +158,7 @@ fun HomeScreen(
         // 为你推荐
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("为你推荐", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onNavigateToPlanLibrary) { Text("全部 16 套") }
+            TextButton(onClick = { onNavigateToPlanLibrary(null) }) { Text("全部 16 套") }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(state.recommendedPlans, key = { it.id }) { plan ->

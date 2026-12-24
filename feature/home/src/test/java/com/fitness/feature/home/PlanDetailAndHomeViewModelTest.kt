@@ -142,6 +142,44 @@ class PlanDetailAndHomeViewModelTest {
     }
 
     @Test
+    fun `档位胶囊文案非 Free 显示剩余天数 Free 显示 Free 老用户标题用推荐计划名`() = runTest {
+        val now = clock.millis()
+        assertEquals("Free", formatHomeTierBadge(Tier.FREE, now + 10 * 86_400_000L, now))
+        assertEquals("Pro · 剩余 5 天", formatHomeTierBadge(Tier.PRO, now + 4 * 86_400_000L + 1, now))
+        assertEquals("Max · 剩余 30 天", formatHomeTierBadge(Tier.MAX, now + 30 * 86_400_000L, now))
+
+        val fakeCache = object : com.fitness.core.database.entitlement.EntitlementCache {
+            private val snap = kotlinx.coroutines.flow.MutableStateFlow(
+                com.fitness.core.database.entitlement.CachedEntitlement(Tier.PRO, now + 10 * 86_400_000L),
+            )
+            override val snapshot: kotlinx.coroutines.flow.StateFlow<com.fitness.core.database.entitlement.CachedEntitlement> = snap
+            override fun currentSnapshot(nowMs: Long) = snap.value
+            override fun write(tierName: String, validUntilEpochMs: Long?) {}
+            override fun clear() {}
+        }
+        entitlement.setPreviewTier(Tier.PRO)
+        val vm = HomeViewModel(db.planDao(), db.workoutRecordDao(), db.sessionDraftDao(), entitlement, clock, fakeCache)
+        assertEquals(now + 10 * 86_400_000L, vm.uiState.first { !it.isLoading }.validUntilEpochMs)
+
+        db.workoutRecordDao().insert(
+            WorkoutRecordEntity(
+                clientUuid = "old-user-1",
+                planSlug = "beginner-fat-loss",
+                durationSeconds = 1200,
+                completedSets = 12,
+                volumeKg = 600.0,
+                finishedAtEpochMs = now - 3600_000L,
+            ),
+        )
+        entitlement.setPreviewTier(Tier.FREE)
+        val oldVm = HomeViewModel(db.planDao(), db.workoutRecordDao(), db.sessionDraftDao(), entitlement, clock)
+        val oldState = oldVm.uiState.first { !it.isLoading && it.totalWorkouts == 1 }
+        assertTrue(oldState.draftSummary == null)
+        assertTrue(oldState.todayTitle != "选一个目标，今天开始第一练")
+        assertEquals(oldState.recommendedPlan?.name, oldState.todayTitle)
+    }
+
+    @Test
     fun `Home无草稿有历史时显示推荐卡 有未完成草稿时优先显示继续上次训练与本周圆点`() = runTest {
         val vmEmpty = HomeViewModel(db.planDao(), db.workoutRecordDao(), db.sessionDraftDao(), entitlement, clock)
         val emptyState = vmEmpty.uiState.first { !it.isLoading }

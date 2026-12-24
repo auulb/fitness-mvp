@@ -67,7 +67,6 @@ fun ExerciseLibraryScreen(
         onBodyPartSelected = viewModel::onBodyPartSelected,
         onEquipmentSelected = viewModel::onEquipmentSelected,
         onClearFilters = viewModel::clearFilters,
-        onCyclePreviewTier = viewModel::cyclePreviewTier,
         onBack = onBack,
         modifier = modifier,
     )
@@ -81,7 +80,6 @@ private fun ExerciseLibraryContent(
     onBodyPartSelected: (String?) -> Unit,
     onEquipmentSelected: (String?) -> Unit,
     onClearFilters: () -> Unit,
-    onCyclePreviewTier: () -> Unit,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -125,18 +123,7 @@ private fun ExerciseLibraryContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.clickable(onClick = onCyclePreviewTier),
-            ) {
-                Text(
-                    text = "预览档位：${uiState.tier.displayName}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
+
         }
 
         Spacer(modifier = Modifier.height(12.dp))

@@ -18,15 +18,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.fitness.feature.billing.data.AuthRepository
 import com.fitness.feature.billing.ui.LoginSheet
 import com.fitness.feature.billing.ui.OfflineCacheScreen
 import com.fitness.feature.billing.ui.OrdersScreen
@@ -52,6 +55,11 @@ object FitnessRoutes {
     const val ENTERPRISE = "enterprise"
     const val MY_ORDERS = "my_orders"
     const val ADAPTIVE_PLAN = "adaptive_plan"
+
+    const val ARG_GOAL = "goal"
+    const val PLAN_LIBRARY_PATTERN = "$PLAN_LIBRARY?$ARG_GOAL={$ARG_GOAL}"
+    fun planLibrary(goal: String? = null): String =
+        if (goal.isNullOrBlank()) PLAN_LIBRARY else "$PLAN_LIBRARY?$ARG_GOAL=${android.net.Uri.encode(goal)}"
 
     const val PLAN_DETAIL = "plan_detail"
     const val ARG_PLAN_ID = "planId"
@@ -82,6 +90,12 @@ private val bottomTabs = listOf(
     BottomTab(FitnessRoutes.PROFILE, "我的", Icons.Filled.Person),
 )
 
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface FitnessAppAuthEntryPoint {
+    fun authRepository(): AuthRepository
+}
+
 private fun NavHostController.switchBottomTab(route: String) {
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -95,7 +109,15 @@ fun FitnessApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = bottomTabs.any { it.route == currentRoute }
+    val currentBaseRoute = currentRoute?.substringBefore("?")
+    val showBottomBar = bottomTabs.any { it.route == currentBaseRoute }
+    val context = LocalContext.current
+    val authRepository = remember {
+        dagger.hilt.android.EntryPointAccessors
+            .fromApplication(context.applicationContext, FitnessAppAuthEntryPoint::class.java)
+            .authRepository()
+    }
+    val authState by authRepository.authState.collectAsStateWithLifecycle()
     var showLoginSheet by remember { mutableStateOf(false) }
     var showPaywallSheet by remember { mutableStateOf(false) }
 
@@ -111,7 +133,7 @@ fun FitnessApp() {
                 NavigationBar {
                     bottomTabs.forEach { tab ->
                         NavigationBarItem(
-                            selected = currentRoute == tab.route,
+                            selected = currentBaseRoute == tab.route,
                             onClick = { navController.switchBottomTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                             label = { Text(tab.label) },
@@ -131,7 +153,13 @@ fun FitnessApp() {
                     onNavigateToProfile = {
                         navController.navigate(FitnessRoutes.PROFILE) { launchSingleTop = true }
                     },
-                    onNavigateToPlanLibrary = { navController.switchBottomTab(FitnessRoutes.PLAN_LIBRARY) },
+                    onNavigateToPlanLibrary = { goal ->
+                        if (goal.isNullOrBlank()) {
+                            navController.switchBottomTab(FitnessRoutes.PLAN_LIBRARY)
+                        } else {
+                            navController.navigate(FitnessRoutes.planLibrary(goal)) { launchSingleTop = true }
+                        }
+                    },
                     onOpenPlan = { planId -> navController.navigate(FitnessRoutes.planDetail(planId)) },
                     onStartWorkout = { planId, dayIndex ->
                         navController.navigate(FitnessRoutes.workoutSession(planId, dayIndex))
@@ -140,9 +168,19 @@ fun FitnessApp() {
                     onAdaptivePlanClick = { navController.navigate(FitnessRoutes.ADAPTIVE_PLAN) },
                 )
             }
-            composable(FitnessRoutes.PLAN_LIBRARY) {
+            composable(
+                route = FitnessRoutes.PLAN_LIBRARY_PATTERN,
+                arguments = listOf(
+                    navArgument(FitnessRoutes.ARG_GOAL) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
                 PlanLibraryScreen(
                     onPlanClick = { planId -> navController.navigate(FitnessRoutes.planDetail(planId)) },
+                    initialGoal = entry.arguments?.getString(FitnessRoutes.ARG_GOAL),
                 )
             }
             composable(
@@ -188,7 +226,8 @@ fun FitnessApp() {
                 StatsScreen(
                     onShowPaywall = onShowPaywall,
                     onBack = { navController.popBackStack() },
-                    onCloudBackupClick = { showLoginSheet = true },
+                    onCloudBackupClick = { if (!authState.isLoggedIn) showLoginSheet = true },
+                    isLoggedIn = authState.isLoggedIn,
                 )
             }
             composable(FitnessRoutes.EXERCISE_LIBRARY) {

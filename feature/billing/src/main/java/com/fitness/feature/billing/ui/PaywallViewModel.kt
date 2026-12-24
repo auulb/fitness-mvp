@@ -29,6 +29,15 @@ enum class BillingPeriod(val label: String) {
     YEAR("年卡"),
 }
 
+/** 档位与购买周期到商品编码的唯一映射。 */
+fun productCodeFor(tier: Tier, period: BillingPeriod): String? = when (tier) {
+    Tier.FREE -> null
+    Tier.PRO -> if (period == BillingPeriod.MONTH) "PRO_MONTH" else "PRO_YEAR"
+    Tier.MAX -> if (period == BillingPeriod.MONTH) "MAX_MONTH" else "MAX_YEAR"
+}
+
+val SUPPORTED_PAYMENT_CHANNELS: Set<String> = setOf("WECHAT", "ALIPAY")
+
 sealed interface PaywallEvent {
     data class Toast(val message: String) : PaywallEvent
     data object CloseSheet : PaywallEvent
@@ -54,18 +63,10 @@ data class PaywallUiState(
     val proDisabledReason: String get() = "您已是 Max 会员，Max 到期后可开通 Pro"
 
     val selectedProductCode: String?
-        get() = when (selectedTier) {
-            Tier.FREE -> null
-            Tier.PRO -> if (selectedPeriod == BillingPeriod.MONTH) "PRO_MONTH" else "PRO_YEAR"
-            Tier.MAX -> if (selectedPeriod == BillingPeriod.MONTH) "MAX_MONTH" else "MAX_YEAR"
-        }
+        get() = productCodeFor(selectedTier, selectedPeriod)
 
     fun priceFenFor(tier: Tier, period: BillingPeriod): Int {
-        val code = when (tier) {
-            Tier.FREE -> return 0
-            Tier.PRO -> if (period == BillingPeriod.MONTH) "PRO_MONTH" else "PRO_YEAR"
-            Tier.MAX -> if (period == BillingPeriod.MONTH) "MAX_MONTH" else "MAX_YEAR"
-        }
+        val code = productCodeFor(tier, period) ?: return 0
         return products.firstOrNull { it.productCode == code }?.amountFen
             ?: FALLBACK_BILLING_PRODUCTS.first { it.productCode == code }.amountFen
     }
@@ -148,7 +149,9 @@ class PaywallViewModel @Inject constructor(
     }
 
     fun selectChannel(channel: String) {
-        _uiState.update { it.copy(paymentChannel = channel) }
+        val normalized = channel.uppercase()
+        require(normalized in SUPPORTED_PAYMENT_CHANNELS) { "不支持的支付渠道：$channel" }
+        _uiState.update { it.copy(paymentChannel = normalized) }
     }
 
     fun setAgreementChecked(checked: Boolean) {

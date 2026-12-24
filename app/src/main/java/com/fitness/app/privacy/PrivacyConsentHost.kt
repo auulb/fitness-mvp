@@ -73,7 +73,7 @@ fun PrivacyConsentHost(
                 }
                 if (showFullText) {
                     Text(
-                        PrivacyPolicyContent.FULL_TEXT,
+                        PrivacyPolicyContent.fullText(com.fitness.app.BuildConfig.SUPPORT_EMAIL),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.testTag("privacy_full_text"),
                     )

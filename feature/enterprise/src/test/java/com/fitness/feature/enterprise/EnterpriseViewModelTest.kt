@@ -48,6 +48,12 @@ class EnterpriseViewModelTest {
     ) : EnterpriseApi {
         val requests = mutableListOf<EnterpriseLeadRequest>()
 
+        var captchaHandler: suspend () -> com.fitness.core.network.dto.EnterpriseCaptchaDto = {
+            com.fitness.core.network.dto.EnterpriseCaptchaDto(challengeToken = "tok-default", question = "2 + 3 = ?")
+        }
+
+        override suspend fun getCaptcha(): com.fitness.core.network.dto.EnterpriseCaptchaDto = captchaHandler()
+
         override suspend fun submitLead(body: EnterpriseLeadRequest): EnterpriseLeadResponse {
             requests.add(body)
             return handler(body)
@@ -152,6 +158,56 @@ class EnterpriseViewModelTest {
         assertEquals("", state.form.notes)
         assertNotNull(state.errorMessage)
         assertTrue(api.requests.single().companyName == "星河科技有限公司")
+    }
+
+    @Test
+    fun `服务端返回 captchaRequired 时拉取算术题保留表单并在下次带答案重交成功后清空`() = runTest {
+        var captchaCalls = 0
+        val api = FakeEnterpriseApi(
+            handler = { req ->
+                if (req.captchaAnswer != "5") {
+                    throw HttpException(
+                        Response.error<Any>(
+                            400,
+                            """{"error":"请先完成人机验证后再提交","captchaRequired":true}"""
+                                .toResponseBody("application/json".toMediaType()),
+                        ),
+                    )
+                }
+                EnterpriseLeadResponse(leadId = 99L, message = "提交成功")
+            },
+        ).apply {
+            captchaHandler = {
+                captchaCalls += 1
+                com.fitness.core.network.dto.EnterpriseCaptchaDto(challengeToken = "tok-$captchaCalls", question = "2 + 3 = ?")
+            }
+        }
+        val viewModel = EnterpriseViewModel(api)
+        fillValidForm(viewModel)
+
+        viewModel.submit()
+        advanceUntilIdle()
+
+        val challenged = viewModel.uiState.value
+        assertEquals(1, captchaCalls)
+        assertEquals("2 + 3 = ?", challenged.captchaQuestion)
+        assertEquals("tok-1", challenged.captchaToken)
+        assertEquals(" 星河科技有限公司 ", challenged.form.companyName)
+        assertNull(challenged.leadId)
+
+        viewModel.onCaptchaAnswerChange("5")
+        viewModel.submit()
+        advanceUntilIdle()
+
+        val done = viewModel.uiState.value
+        assertEquals(99L, done.leadId)
+        assertEquals("5", api.requests.last().captchaAnswer)
+        assertEquals("tok-1", api.requests.last().captchaToken)
+        assertNull(done.captchaQuestion)
+        assertEquals("", done.form.companyName)
+
+        viewModel.clearSuccessReceipt()
+        assertNull(viewModel.uiState.value.leadId)
     }
 
     @Test

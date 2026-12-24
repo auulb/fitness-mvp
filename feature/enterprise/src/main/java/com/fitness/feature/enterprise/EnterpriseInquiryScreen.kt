@@ -194,7 +194,40 @@ fun EnterpriseInquiryScreen(
             }
         }
 
-        // 留资表单
+        // 留资表单：提交成功展示回执后替换表单；点击「继续填写新需求」清空回执再恢复表单
+        if (state.leadId != null) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "提交成功",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = FitnessAccent,
+                    )
+                    Text(
+                        text = "线索编号（lead_id）：${state.leadId}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = state.successMessage?.takeIf { it.isNotBlank() } ?: "顾问将在 1 个工作日内联系您",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = viewModel::clearSuccessReceipt) {
+                        Text("继续填写新需求", color = FitnessAccent)
+                    }
+                }
+            }
+        } else {
         Card(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -302,6 +335,18 @@ fun EnterpriseInquiryScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
+                if (state.captchaQuestion != null) {
+                    OutlinedTextField(
+                        value = state.captchaAnswer,
+                        onValueChange = viewModel::onCaptchaAnswerChange,
+                        label = { Text("人机验证：${state.captchaQuestion}") },
+                        placeholder = { Text("请输入计算结果") },
+                        singleLine = true,
+                        supportingText = { Text("为防恶意刷量，请完成算术验证后重试提交") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
                 if (state.errorMessage != null) {
                     Text(
                         text = state.errorMessage!!,
@@ -333,39 +378,6 @@ fun EnterpriseInquiryScreen(
             }
         }
 
-        // 成功回执（含 lead_id 与 1 个工作日提示）
-        if (state.leadId != null) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "提交成功",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = FitnessAccent,
-                    )
-                    Text(
-                        text = "线索编号（lead_id）：${state.leadId}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "顾问将在 1 个工作日内联系您",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = viewModel::clearSuccessReceipt) {
-                        Text("继续填写新需求", color = FitnessAccent)
-                    }
-                }
-            }
         }
     }
 }

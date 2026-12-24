@@ -80,6 +80,28 @@ object StatsReportCalculator {
         return result
     }
 
+    /** Pro 月度周训练时长（分钟）：与近 4 周窗口一致的时长合计换算分钟。 */
+    fun weeklyDurationMinutes(
+        records: List<WorkoutRecordEntity>,
+        nowEpochMs: Long,
+        zoneId: ZoneId,
+        weeks: Int = 4,
+    ): List<Double> = weeklyVolumeTrend(records, nowEpochMs, zoneId, weeks).weekDurationsSeconds.map { it / 60.0 }
+
+    /** 部位训练涉及频次：每条记录涉及的各标准部位计 1 次（诚实标注「部位训练分布/频次」，不按整次组数均摊）。 */
+    fun bodyPartFrequencyFromRecords(records: List<WorkoutRecordEntity>): Map<String, Double> {
+        val result = STANDARD_BODY_PARTS.associateWith { 0.0 }.toMutableMap()
+        for (record in records) {
+            val parts = record.bodyParts
+                .split(',', '，')
+                .map { it.trim() }
+                .filter { it in STANDARD_BODY_PARTS }
+                .distinct()
+            for (part in parts) result[part] = result.getValue(part) + 1.0
+        }
+        return result
+    }
+
     fun bodyPartBalance(setsByBodyPart: Map<String, Double>): BodyPartBalance {
         val partSets = STANDARD_BODY_PARTS.associateWith { (setsByBodyPart[it] ?: 0.0).coerceAtLeast(0.0) }
         val total = partSets.values.sum()

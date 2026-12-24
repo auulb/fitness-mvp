@@ -50,7 +50,7 @@ class ExerciseSeedCallback(
 
         db.beginTransaction()
         try {
-            val statement = db.compileStatement(sql)
+            db.compileStatement(sql).use { statement ->
             for (element in array) {
                 val obj = element.jsonObject
                 statement.bindLong(1, obj.getValue("id").jsonPrimitive.long)
@@ -72,6 +72,7 @@ class ExerciseSeedCallback(
                 statement.bindString(17, obj.getValue("secondary_muscles_json").jsonPrimitive.content)
                 statement.executeInsert()
                 statement.clearBindings()
+            }
             }
             db.setTransactionSuccessful()
         } finally {

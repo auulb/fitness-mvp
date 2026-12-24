@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitness.core.database.dao.ExerciseDao
 import com.fitness.core.database.entitlement.EntitlementProvider
-import com.fitness.core.database.entitlement.PreviewEntitlementProvider
 import com.fitness.core.database.entitlement.Tier
 import com.fitness.core.database.entity.ExerciseEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -88,17 +87,5 @@ class ExerciseLibraryViewModel @Inject constructor(
 
     fun clearFilters() {
         filters.value = FilterSelection()
-    }
-
-    /** 本地预览档位快捷切换（FREE → PRO → MAX），T05 替换为真实权益源后自动不生效。 */
-    fun cyclePreviewTier() {
-        (entitlementProvider as? PreviewEntitlementProvider)?.let { preview ->
-            val next = when (preview.previewTier) {
-                Tier.FREE -> Tier.PRO
-                Tier.PRO -> Tier.MAX
-                Tier.MAX -> Tier.FREE
-            }
-            preview.setPreviewTier(next)
-        }
     }
 }

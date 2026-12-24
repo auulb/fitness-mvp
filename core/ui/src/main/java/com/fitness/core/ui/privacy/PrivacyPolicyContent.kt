@@ -2,8 +2,9 @@ package com.fitness.core.ui.privacy
 
 /** 内置隐私政策与用户协议文本（本地展示，不依赖外部网页）。 */
 object PrivacyPolicyContent {
-    // TODO(上线前替换为真实运营主体联系方式与备案域名邮箱)
-    const val CONTACT_EMAIL_PLACEHOLDER: String = "support@example.com"
+    /** 清理空值与占位邮箱，避免把示例邮箱展示给真实用户。 */
+    fun sanitizeContactEmail(contactEmail: String?): String? =
+        contactEmail?.trim()?.takeIf { it.isNotEmpty() && !it.equals("support@example.com", ignoreCase = true) && !it.contains("example.com", ignoreCase = true) }
 
     val SUMMARY_POINTS: List<String> = listOf(
         "1. 信息收集范围：手机号或微信 openid 用于登录与会员权益；训练记录用于统计与云端同步；企业表单字段用于顾问联系。",
@@ -13,7 +14,9 @@ object PrivacyPolicyContent {
         "5. 同意前不会初始化任何第三方统计、支付、推送 SDK。",
     )
 
-    val FULL_TEXT: String = buildString {
+    val FULL_TEXT: String get() = fullText(null)
+
+    fun fullText(contactEmail: String? = null): String = buildString {
         appendLine("一、信息收集与使用范围")
         appendLine("1. 手机号 / 微信 openid：用于账号登录、身份识别与订阅权益归属。")
         appendLine("2. 训练记录（计划、动作、组次、时长、容量等）：用于本地统计图表与登录后的云端备份同步。")
@@ -33,6 +36,11 @@ object PrivacyPolicyContent {
         appendLine("您可在「我的 → 账号注销」自助申请注销。注销后：服务端删除云端训练记录、解绑并清空手机号与微信 openid、会员权益重置为 Free，本地登录态与缓存一并清除，不可恢复。历史订单仅保留脱敏外键供财务审计。")
         appendLine()
         appendLine("五、联系我们")
-        append("如有隐私相关问题，请联系：$CONTACT_EMAIL_PLACEHOLDER（占位邮箱，上线前替换为真实客服邮箱）。")
+        val email = sanitizeContactEmail(contactEmail)
+        if (email != null) {
+            append("如有隐私相关问题，请联系客服邮箱：$email，或在 App「我的 → 意见反馈」中提交问题。")
+        } else {
+            append("如有隐私相关问题，请通过 App「我的 → 意见反馈」与我们联系。")
+        }
     }
 }
