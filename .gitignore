@@ -9,3 +9,16 @@ node_modules/
 dist/
 target/
 .DS_Store
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+server/.env
+keystore.properties
+*.keystore
+*.jks
+
+# Kotlin 2.x 编译缓存
+.kotlin/
+*.log

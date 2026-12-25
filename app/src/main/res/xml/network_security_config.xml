@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 正式与默认基线禁止明文 HTTP 流量；10.0.2.2/localhost 明文仅在 debug 覆盖配置中放行 -->
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
