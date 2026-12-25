@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   server:
@@ -121,7 +121,7 @@ jobs:
           chmod 600 keystore.properties
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Unit tests and assembleDebug / assembleRelease / bundleRelease
+      - name: "Unit tests and assemble (PR: Debug; push/tag: Debug + Release)"
         env:
           API_BASE_URL_VAR: ${{ vars.API_BASE_URL }}
           ICP_VAR: ${{ vars.ICP_FILING_NUMBER }}
@@ -130,22 +130,30 @@ jobs:
           ARGS=("-PapiBaseUrl=${API_BASE_URL_VAR:-https://api.example.invalid}")
           if [ -n "$ICP_VAR" ]; then ARGS+=("-PicpFilingNumber=$ICP_VAR"); fi
           if [ -n "$SUPPORT_EMAIL_VAR" ]; then ARGS+=("-PsupportEmail=$SUPPORT_EMAIL_VAR"); fi
-          ./gradlew testDebugUnitTest :core:engine:test :app:assembleDebug :app:assembleRelease :app:bundleRelease "${ARGS[@]}" --stacktrace -Dorg.gradle.internal.http.connectionTimeout=20000 -Dorg.gradle.internal.http.socketTimeout=60000
+          TASKS=(testDebugUnitTest :core:engine:test :app:assembleDebug)
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            TASKS+=(:app:assembleRelease :app:bundleRelease)
+          fi
+          ./gradlew "${TASKS[@]}" "${ARGS[@]}" --stacktrace -Dorg.gradle.internal.http.connectionTimeout=20000 -Dorg.gradle.internal.http.socketTimeout=60000
 
-      - name: Verify APK signature and package metadata
+      - name: Verify signature and package artifacts
         run: |
           SDK_DIR="${ANDROID_HOME:-$HOME/Android/Sdk}"
-          APK="app/build/outputs/apk/release/app-release.apk"
-          "$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
-          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-            "$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i "md5 digest: fd3570b6f8ad7aaa3f6bed9272154043"
-          fi
-          "$SDK_DIR/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^package:|^sdkVersion:|^native-code:"
           VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           mkdir -p dist
-          cp "$APK" "dist/fitness-mvp-${VERSION_NAME}.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "dist/fitness-mvp-${VERSION_NAME}.aab"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/fitness-mvp-${VERSION_NAME}-pr-debug.apk"
+          else
+            APK="app/build/outputs/apk/release/app-release.apk"
+            "$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
+            if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+              "$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i "md5 digest: fd3570b6f8ad7aaa3f6bed9272154043"
+            fi
+            "$SDK_DIR/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^package:|^sdkVersion:|^native-code:"
+            cp "$APK" "dist/fitness-mvp-${VERSION_NAME}.apk"
+            cp app/build/outputs/bundle/release/app-release.aab "dist/fitness-mvp-${VERSION_NAME}.aab"
+          fi
           ls -lh dist/
 
       - name: Upload build artifacts
