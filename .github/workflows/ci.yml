@@ -79,6 +79,20 @@ jobs:
         with:
           targets: aarch64-linux-android
       - uses: gradle/actions/setup-gradle@v4
+      - name: Configure official Maven repos for GitHub runner (skip cross-border mirrors)
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/ci-repositories.gradle" <<'EOF'
+          settingsEvaluated { settings ->
+              settings.pluginManagement.repositories.clear()
+              settings.pluginManagement.repositories.google()
+              settings.pluginManagement.repositories.mavenCentral()
+              settings.pluginManagement.repositories.gradlePluginPortal()
+              settings.dependencyResolutionManagement.repositories.clear()
+              settings.dependencyResolutionManagement.repositories.google()
+              settings.dependencyResolutionManagement.repositories.mavenCentral()
+          }
+          EOF
 
       - name: Rust unit tests (host)
         run: cargo test --locked --manifest-path engine/rust/Cargo.toml
@@ -116,7 +130,7 @@ jobs:
           ARGS=("-PapiBaseUrl=${API_BASE_URL_VAR:-https://api.example.invalid}")
           if [ -n "$ICP_VAR" ]; then ARGS+=("-PicpFilingNumber=$ICP_VAR"); fi
           if [ -n "$SUPPORT_EMAIL_VAR" ]; then ARGS+=("-PsupportEmail=$SUPPORT_EMAIL_VAR"); fi
-          ./gradlew testDebugUnitTest :core:engine:test :app:assembleDebug :app:assembleRelease :app:bundleRelease "${ARGS[@]}" --stacktrace
+          ./gradlew testDebugUnitTest :core:engine:test :app:assembleDebug :app:assembleRelease :app:bundleRelease "${ARGS[@]}" --stacktrace -Dorg.gradle.internal.http.connectionTimeout=20000 -Dorg.gradle.internal.http.socketTimeout=60000
 
       - name: Verify APK signature and package metadata
         run: |
