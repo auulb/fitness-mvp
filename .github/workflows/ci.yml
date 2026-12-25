@@ -63,12 +63,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Set up Android SDK & NDK 26.3
-        uses: android-actions/setup-android@v3
-      - name: Install Android packages
+      - name: Install Android packages (use preinstalled SDK on ubuntu-latest)
         run: |
-          sdkmanager --licenses || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264"
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
+          fi
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264"
       - name: Set up Rust toolchain with aarch64-linux-android target
         uses: dtolnay/rust-toolchain@stable
         with:
