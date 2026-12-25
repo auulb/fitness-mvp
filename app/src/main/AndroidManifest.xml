@@ -41,6 +41,12 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-    </application>
+            <!-- PROTOTYPE ONLY: 训记净室增强跟练页交互原型入口（仅在 prototype/xunji-workout-ui 分支） -->
+        <activity
+            android:name=".prototype.PrototypeWorkoutActivity"
+            android:exported="false"
+            android:label="跟练原型 PROTOTYPE"
+            android:windowSoftInputMode="adjustResize" />
+</application>
 
 </manifest>
