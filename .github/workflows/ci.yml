@@ -1,9 +1,18 @@
-name: CI
+name: CI & Release
 
 on:
   push:
-    branches: [integration/mvp, main]
+    branches: [main, integration/mvp]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   server:
@@ -42,8 +51,12 @@ jobs:
         run: npm test
 
   android:
-    name: 安卓单元测试 + Debug/Release 打包（含 Rust arm64 .so）
+    name: 安卓单测 + Debug/Release 构建 + Tag 发版
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      WECHAT_APP_ID: ${{ vars.WECHAT_APP_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -61,5 +74,91 @@ jobs:
         with:
           targets: aarch64-linux-android
       - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests and assembleDebug / assembleRelease
-        run: ./gradlew :app:assembleDebug testDebugUnitTest :core:engine:test :app:assembleRelease -PapiBaseUrl=https://api.ci.invalid
+
+      - name: Rust unit tests (host)
+        run: cargo test --locked --manifest-path engine/rust/Cargo.toml
+
+      - name: Prepare release signing (optional via Secrets)
+        id: signing
+        env:
+          KS_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KS_STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_BASE64" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 RELEASE_KEYSTORE_BASE64，Release 回退 debug 签名（不可覆盖升级）"
+            exit 0
+          fi
+          echo "$KS_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          chmod 600 "$RUNNER_TEMP/release.keystore"
+          {
+            printf 'storeFile=%s\n' "$RUNNER_TEMP/release.keystore"
+            printf 'storePassword=%s\n' "$KS_STORE_PASS"
+            printf 'keyAlias=%s\n' "$KS_ALIAS"
+            printf 'keyPassword=%s\n' "$KS_KEY_PASS"
+          } > keystore.properties
+          chmod 600 keystore.properties
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests and assembleDebug / assembleRelease / bundleRelease
+        env:
+          API_BASE_URL_VAR: ${{ vars.API_BASE_URL }}
+          ICP_VAR: ${{ vars.ICP_FILING_NUMBER }}
+          SUPPORT_EMAIL_VAR: ${{ vars.SUPPORT_EMAIL }}
+        run: |
+          ARGS=("-PapiBaseUrl=${API_BASE_URL_VAR:-https://api.example.invalid}")
+          if [ -n "$ICP_VAR" ]; then ARGS+=("-PicpFilingNumber=$ICP_VAR"); fi
+          if [ -n "$SUPPORT_EMAIL_VAR" ]; then ARGS+=("-PsupportEmail=$SUPPORT_EMAIL_VAR"); fi
+          ./gradlew testDebugUnitTest :core:engine:test :app:assembleDebug :app:assembleRelease :app:bundleRelease "${ARGS[@]}" --stacktrace
+
+      - name: Verify APK signature and package metadata
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          "$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            "$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i "md5 digest: fd3570b6f8ad7aaa3f6bed9272154043"
+          fi
+          "$SDK_DIR/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^package:|^sdkVersion:|^native-code:"
+          VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          mkdir -p dist
+          cp "$APK" "dist/fitness-mvp-${VERSION_NAME}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "dist/fitness-mvp-${VERSION_NAME}.aab"
+          ls -lh dist/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fitness-android-${{ env.VERSION_NAME }}
+          path: |
+            dist/*.apk
+            dist/*.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release (tag push)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          prerelease: false
+          make_latest: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.apk
+            dist/*.aab
+          body: |
+            ## 安装与版本说明
+            - **Tag**：见本 Release 对应 Git 标签（首个版本 `v0.01`，`versionName = 0.01`）
+            - **包名**：`com.fitness.mvp`（注意：debug 构建带 `.debug` 后缀，与 release 不可互相覆盖安装）
+            - **系统要求**：Android 8.0（API 26）及以上，仅支持 `arm64-v8a`
+            - **正式签名**：使用仓库 Secrets 中的 RSA2048 正式证书签名（证书 MD5 `fd3570b6f8ad7aaa3f6bed9272154043`），与本地正式包可互相覆盖升级（若未配置 Secrets 则回退 debug 签名，见构建日志）
+            - **内含**：`arm64-v8a` Rust 引擎 `.so`（UniFFI，默认 Kotlin 引擎可故障回退）、Baseline Profile、R8 + 资源压缩
+            - **注意事项**：
+              - 后端 API 地址来自仓库 Variable `API_BASE_URL`（未配置时默认 `https://api.example.invalid` 占位，仅本地离线功能可用，登录/支付/同步需部署后端后重新发版）。
+              - 微信 AppID 来自仓库 Variable `WECHAT_APP_ID`；微信开放平台登记的包名须与 `applicationId`（当前 `com.fitness.mvp`）一致，或改用已登记的包名。
+              - 备案号来自仓库 Variable `ICP_FILING_NUMBER`（备案通过后再配置）。

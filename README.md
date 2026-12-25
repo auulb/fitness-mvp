@@ -453,3 +453,51 @@ cd ../..
 - `ThirdPartySdkInitializer`（同意后才预创建微信 `IWXAPI`，支付宝 `PayTask` 继续按需懒初始化）与 `PrivacyConsentHost`（不可 dismiss 首启弹窗 + 不同意二次确认退出）：`:app` `com.fitness.app.privacy` 与 `MainActivity`。
 - 「我的」底部「设置与关于」卡：隐私政策与第三方 SDK 清单（`privacy_policy` 路由 → `PrivacyPolicyScreen`）、关于与备案号（版本名 + BuildConfig 备案号，点击跳 `https://beian.miit.gov.cn`）、清除缓存（Toast「缓存已清理」）、账号注销（勾选确认 → `AccountViewModel` 调 `AccountApi.deactivateAccount()` `POST /api/v1/me/deactivate` → 后端迁移 `005_account_deactivation.sql` 事务匿名化/删云端训练记录/权益重置 FREE/未完结单关单，`createAuthMiddleware` 校验 `deactivated_at IS NULL` 使旧 Token 立即 401 → 客户端 `logout()` 清 Token、清权益缓存与本地打卡/草稿/个性化偏好并回首页 Toast「账号已注销」）。
 - Macrobenchmark 1.5.0（`macrobenchmark/`：`StartupBenchmark` Partial/None + `ScrollBenchmark`）与 Baseline Profile 生成模块（`baselineprofile/`）：运行命令、实测 TTID 与滚动基准在模拟器上的已知限制详见 `docs/perf-report.md`。
+
+## 9. GitHub Actions CI 与版本发布
+
+- 工作流：`.github/workflows/ci.yml`（名称 `CI & Release`），触发条件：
+  - push 到 `main` / `integration/mvp`、任意 Pull Request、`workflow_dispatch` 手动触发：跑后端 typecheck+test、Rust 宿主单测、安卓 `testDebugUnitTest` + `assembleDebug` / `assembleRelease` / `bundleRelease`，并上传 APK/AAB 构建产物（保留 14 天）。
+  - push Tag `v*`（如 `v0.01`）：除上述全部检查外，额外自动创建 GitHub Release 并上传 `fitness-mvp-<versionName>.apk` 与 `.aab`（同时标记为 Latest）。
+- **正式签名 Secrets**（已配置在本仓库 Actions Secrets，勿提交进代码库）：
+  - `RELEASE_KEYSTORE_BASE64`（`renhe-fitness-release-rsa2048.keystore` 的 base64）
+  - `RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`
+  - 流水线会自动解码生成根目录临时 `keystore.properties`（`app/build.gradle.kts` 检测到后使用 `releaseTest` 签名配置），并在构建后用 `apksigner` 校验 APK 证书 MD5 必须为 `fd3570b6f8ad7aaa3f6bed9272154043`，确保证书与本地正式包一致、支持覆盖升级。未配置 Secret 时回退 debug 签名。
+- **可选 Variables（Settings → Secrets and variables → Actions → Variables）**：
+  - `API_BASE_URL`：Release 包内置的后端 HTTPS 地址（默认 `https://api.example.invalid` 占位，正式联调前建议配置）。
+  - `WECHAT_APP_ID`：微信开放平台移动应用 AppID（注入 `BuildConfig.WECHAT_APP_ID`）。
+  - `ICP_FILING_NUMBER`：ICP 备案号（未配置时不在构建参数中覆盖，备案通过后再设）。
+  - `SUPPORT_EMAIL`：客服/支持邮箱。
+- **发布新版本流程**：
+  1. 修改 `app/build.gradle.kts` 的 `versionName`（并按需递增 `versionCode`）。
+  2. 提交并合并到 `main`。
+  3. 打 tag 并推送：
+     ```bash
+     git tag -a v0.02 -m "v0.02"
+     git push origin main v0.02
+     ```
+  4. 在 GitHub Actions 页面等待 `CI & Release` 完成，Release 页面会自动产出带正式签名的 APK/AAB。
+
+## 9. GitHub Actions CI 与版本发布
+
+- 工作流：`.github/workflows/ci.yml`（名称 `CI & Release`），触发条件：
+  - push 到 `main` / `integration/mvp`、任意 Pull Request、`workflow_dispatch` 手动触发：跑后端 typecheck+test、Rust 宿主单测、安卓 `testDebugUnitTest` + `assembleDebug` / `assembleRelease` / `bundleRelease`，并上传 APK/AAB 构建产物（保留 14 天）。
+  - push Tag `v*`（如 `v0.01`）：除上述全部检查外，额外自动创建 GitHub Release 并上传 `fitness-mvp-<versionName>.apk` 与 `.aab`（同时标记为 Latest）。
+- **正式签名 Secrets**（已配置在本仓库 Actions Secrets，勿提交进代码库）：
+  - `RELEASE_KEYSTORE_BASE64`（`renhe-fitness-release-rsa2048.keystore` 的 base64）
+  - `RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`
+  - 流水线会自动解码生成根目录临时 `keystore.properties`（`app/build.gradle.kts` 检测到后使用 `releaseTest` 签名配置），并在构建后用 `apksigner` 校验 APK 证书 MD5 必须为 `fd3570b6f8ad7aaa3f6bed9272154043`，确保证书与本地正式包一致、支持覆盖升级。未配置 Secret 时回退 debug 签名。
+- **可选 Variables（Settings → Secrets and variables → Actions → Variables）**：
+  - `API_BASE_URL`：Release 包内置的后端 HTTPS 地址（默认 `https://api.example.invalid` 占位，正式联调前建议配置）。
+  - `WECHAT_APP_ID`：微信开放平台移动应用 AppID（注入 `BuildConfig.WECHAT_APP_ID`）。
+  - `ICP_FILING_NUMBER`：ICP 备案号（未配置时不在构建参数中覆盖，备案通过后再设）。
+  - `SUPPORT_EMAIL`：客服/支持邮箱。
+- **发布新版本流程**：
+  1. 修改 `app/build.gradle.kts` 的 `versionName`（并按需递增 `versionCode`）。
+  2. 提交并合并到 `main`。
+  3. 打 tag 并推送：
+     ```bash
+     git tag -a v0.02 -m "v0.02"
+     git push origin main v0.02
+     ```
+  4. 在 GitHub Actions 页面等待 `CI & Release` 完成，Release 页面会自动产出带正式签名的 APK/AAB。
