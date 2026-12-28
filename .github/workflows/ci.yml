@@ -32,10 +32,15 @@ jobs:
 
       - name: Install Android SDK API 35 (no NDK needed)
         run: |
-          SDK_DIR="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
-          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
+          fi
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -43,27 +48,23 @@ jobs:
       - name: Configure official Maven repos for CI runner
         run: |
           mkdir -p "$HOME/.gradle/init.d"
-          cat > "$HOME/.gradle/init.d/00-official-repos.gradle.kts" <<'INIT'
-          gradle.beforeSettings { settings ->
-              settings.pluginManagement.repositories.apply {
-                  clear()
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-              settings.dependencyResolutionManagement.repositories.apply {
-                  clear()
-                  google()
-                  mavenCentral()
-              }
+          cat > "$HOME/.gradle/init.d/ci-repositories.gradle" <<'EOF'
+          settingsEvaluated { settings ->
+              settings.pluginManagement.repositories.clear()
+              settings.pluginManagement.repositories.google()
+              settings.pluginManagement.repositories.mavenCentral()
+              settings.pluginManagement.repositories.gradlePluginPortal()
+              settings.dependencyResolutionManagement.repositories.clear()
+              settings.dependencyResolutionManagement.repositories.google()
+              settings.dependencyResolutionManagement.repositories.mavenCentral()
           }
           allprojects {
-              tasks.withType<Test>().configureEach {
+              tasks.withType(Test).configureEach {
                   systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
                   systemProperty("robolectric.dependency.repo.id", "central")
               }
           }
-          INIT
+          EOF
 
       - name: Prepare release signing keystore (optional)
         id: signing
