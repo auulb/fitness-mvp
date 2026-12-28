@@ -22,6 +22,7 @@ object FitnessRoutes {
     const val CARDIO_LOG = "cardio_log"
     const val RM_CALCULATOR = "rm_calculator"
     const val MEMOS = "memos"
+    const val DATA_GOVERNANCE = "data_governance"
 
     const val ARG_GOAL = "goal"
     const val PLAN_LIBRARY_PATTERN = "$PLAN_LIBRARY?$ARG_GOAL={$ARG_GOAL}"
