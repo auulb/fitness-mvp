@@ -39,6 +39,8 @@ data class ExerciseSummary(
     val defaultSets: Int,
     val defaultReps: Int,
     val restSeconds: Int,
+    val injuryTags: String = "",
+    val isWarmup: Boolean = false,
 )
 
 @Serializable
@@ -50,6 +52,11 @@ data class AdaptivePlanRequest(
     val sessionMinutes: Int,
     val exercises: List<ExerciseSummary>,
     val weeks: Int = 4,
+    val injuryTags: Set<String> = emptySet(),
+    val focusBodyParts: List<String> = emptyList(),
+    val scene: String = "",
+    val selectedMainExerciseIds: List<Int> = emptyList(),
+    val warmupExerciseIds: List<Int> = emptyList(),
 )
 
 @Serializable
@@ -76,6 +83,7 @@ data class TrainingDayPlan(
     val dayIndex: Int,
     val focusLabel: String,
     val exercises: List<PlannedExercise>,
+    val warmupExercises: List<PlannedExercise> = emptyList(),
 )
 
 @Serializable

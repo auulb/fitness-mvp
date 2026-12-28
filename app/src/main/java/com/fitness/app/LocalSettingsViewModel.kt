@@ -4,15 +4,21 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fitness.app.backup.AppPreferences
 import com.fitness.app.backup.BackupManager
 import com.fitness.app.backup.BackupPreview
+import com.fitness.app.backup.ButtonSize
 import com.fitness.app.backup.CsvRange
 import com.fitness.app.backup.CustomWorkoutRepository
 import com.fitness.app.backup.FitnessBackupV1
 import com.fitness.app.backup.ImportMode
+import com.fitness.app.backup.LocalPreferencesStore
+import com.fitness.app.backup.PrefillMode
+import com.fitness.app.backup.WeekStartDay
 import com.fitness.core.database.dao.ExerciseDao
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.database.entity.WorkoutSessionEntity
+import com.fitness.core.ui.theme.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -33,6 +39,7 @@ data class LocalSettingsUiState(
     val activeDraft: WorkoutSessionEntity? = null,
     val selectedCsvRange: CsvRange = CsvRange.ALL,
     val pendingImport: Pair<FitnessBackupV1, BackupPreview>? = null,
+    val preferences: AppPreferences = AppPreferences(),
     val message: String? = null,
     val isBusy: Boolean = false,
 )
@@ -42,26 +49,90 @@ class LocalSettingsViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val backupManager: BackupManager,
     private val customWorkoutRepository: CustomWorkoutRepository,
+    private val preferencesStore: LocalPreferencesStore,
     exerciseDao: ExerciseDao,
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(LocalSettingsUiState())
 
     val uiState: StateFlow<LocalSettingsUiState> = combine(
-        customWorkoutRepository.observeCompletedSessionCount(),
-        customWorkoutRepository.observeCompletedSetCount(),
-        customWorkoutRepository.observeActiveDraft(),
-        exerciseDao.observeAll(),
+        combine(
+            customWorkoutRepository.observeCompletedSessionCount(),
+            customWorkoutRepository.observeCompletedSetCount(),
+            customWorkoutRepository.observeActiveDraft(),
+            exerciseDao.observeAll(),
+        ) { sessions, sets, draft, exercises ->
+            Triple(sessions to sets, draft, exercises)
+        },
+        preferencesStore.preferences,
         localState,
-    ) { sessions, sets, draft, exercises, ui ->
+    ) { data, prefs, ui ->
+        val (counts, draft, exercises) = data
         ui.copy(
-            completedSessions = sessions,
-            completedSets = sets,
+            completedSessions = counts.first,
+            completedSets = counts.second,
             activeDraft = draft,
             totalExercises = exercises.size,
             customExercises = exercises.count { it.isCustom },
+            preferences = prefs,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalSettingsUiState())
+
+    fun setThemeMode(mode: ThemeMode) {
+        preferencesStore.update { it.copy(themeMode = mode) }
+    }
+
+    fun setButtonSize(size: ButtonSize) {
+        preferencesStore.update { it.copy(buttonSize = size) }
+    }
+
+    fun setWeekStartDay(day: WeekStartDay) {
+        preferencesStore.update { it.copy(weekStartDay = day) }
+    }
+
+    fun setPrefillMode(mode: PrefillMode) {
+        preferencesStore.update { it.copy(prefillMode = mode) }
+    }
+
+    fun setCopySetNotes(enabled: Boolean) {
+        preferencesStore.update { it.copy(copySetNotes = enabled) }
+    }
+
+    fun setBigTextMode(enabled: Boolean) {
+        preferencesStore.update { it.copy(bigTextMode = enabled) }
+    }
+
+    fun setHideImages(enabled: Boolean) {
+        preferencesStore.update { it.copy(hideImages = enabled, hideAnimations = enabled) }
+    }
+
+    fun setVibrateOnButton(enabled: Boolean) {
+        preferencesStore.update { it.copy(vibrateOnButton = enabled) }
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        preferencesStore.update { it.copy(keepScreenOn = enabled) }
+    }
+
+    fun setShowVolume(enabled: Boolean) {
+        preferencesStore.update { it.copy(showVolume = enabled) }
+    }
+
+    fun setShowPrBadges(enabled: Boolean) {
+        preferencesStore.update { it.copy(showPrBadges = enabled) }
+    }
+
+    fun setBodyMetricsEnabled(enabled: Boolean) {
+        preferencesStore.update { it.copy(bodyMetricsEnabled = enabled) }
+    }
+
+    fun setDietEnabled(enabled: Boolean) {
+        preferencesStore.update { it.copy(dietEnabled = enabled) }
+    }
+
+    fun setPeriodTrackingEnabled(enabled: Boolean) {
+        preferencesStore.update { it.copy(periodTrackingEnabled = enabled) }
+    }
 
     fun selectCsvRange(range: CsvRange) {
         localState.value = localState.value.copy(selectedCsvRange = range)
@@ -86,6 +157,14 @@ class LocalSettingsViewModel @Inject constructor(
                     appContext.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(payload.toByteArray(Charsets.UTF_8))
                     } ?: error("无法写入目标文件")
+                }
+            }
+            if (result.isSuccess) {
+                preferencesStore.update {
+                    it.copy(
+                        lastBackupEpochMs = System.currentTimeMillis(),
+                        workoutsSinceBackup = 0,
+                    )
                 }
             }
             localState.value = localState.value.copy(
@@ -166,7 +245,7 @@ class LocalSettingsViewModel @Inject constructor(
     fun startFreeWorkoutDraft(title: String = "自由训练") {
         viewModelScope.launch {
             customWorkoutRepository.createFreeWorkoutDraft(title)
-            localState.value = localState.value.copy(message = "已创建自由训练草稿（PR3 将接入完整定制键盘跟练页）")
+            localState.value = localState.value.copy(message = "已创建自由训练草稿，点击「继续训练」即可进入跟练页")
         }
     }
 

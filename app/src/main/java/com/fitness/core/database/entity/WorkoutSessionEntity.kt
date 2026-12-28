@@ -31,6 +31,13 @@ data class WorkoutSessionEntity(
     val note: String = "",
     @ColumnInfo(name = "is_draft") val isDraft: Boolean = true,
     @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long = startedAtEpochMs,
+    @ColumnInfo(name = "session_type", defaultValue = "'STRENGTH'") val sessionType: String = "STRENGTH",
+    @ColumnInfo(name = "cardio_mode") val cardioMode: String? = null,
+    @ColumnInfo(name = "cardio_activity") val cardioActivity: String? = null,
+    @ColumnInfo(name = "distance_m") val distanceM: Double? = null,
+    @ColumnInfo(name = "calories_kcal") val caloriesKcal: Int? = null,
+    @ColumnInfo(name = "is_calorie_estimate", defaultValue = "0") val isCalorieEstimate: Boolean = false,
+    @ColumnInfo(name = "avg_heart_rate") val avgHeartRate: Int? = null,
 )
 
 /**

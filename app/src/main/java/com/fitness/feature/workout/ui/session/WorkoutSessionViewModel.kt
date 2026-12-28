@@ -116,6 +116,22 @@ class WorkoutSessionViewModel @Inject constructor(
     }
 
     private suspend fun initialize() {
+        if (planId == 0) {
+            sessionStartElapsedMs = elapsedClock.elapsedRealtimeMs()
+            _uiState.value = WorkoutSessionUiState(
+                isLoading = false,
+                isLocked = false,
+                isTrialSession = false,
+                planId = 0,
+                dayIndex = 0,
+                planName = "自由训练",
+                dayTitle = "自由力量记录",
+                exercises = emptyList(),
+                currentExerciseIndex = 0,
+                totalElapsedSeconds = 0,
+            )
+            return
+        }
         val plan = planDao.findById(planId)
         if (plan == null) {
             _uiState.value = _uiState.value.copy(isLoading = false, isLocked = true)
@@ -439,7 +455,13 @@ class WorkoutSessionViewModel @Inject constructor(
 
     suspend fun finishAndSave() {
         val state = _uiState.value
-        if (state.isLocked || state.isLoading || state.isCompleted || state.exercises.isEmpty()) return
+        if (state.isLocked || state.isLoading || state.isCompleted) return
+        if (state.planId == 0) {
+            _uiState.value = state.copy(isCompleted = true, isResting = false, restRemainingSeconds = 0)
+            restTimer.skip()
+            return
+        }
+        if (state.exercises.isEmpty()) return
 
         val finishedAt = clock.millis()
         val durationSeconds = elapsedSecondsNow()

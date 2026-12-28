@@ -5,12 +5,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -22,8 +22,6 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
-
-private val LottieCardBg = Color(0xFF161A21)
 
 /**
  * 动作骨骼 Lottie 展示组件（T02/T03 共用）：
@@ -41,6 +39,8 @@ fun ExerciseLottie(
     contentDescription: String? = null,
 ) {
     val context = LocalContext.current
+    val containerColor = MaterialTheme.colorScheme.surfaceVariant
+    val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant
     val composition by rememberLottieComposition(LottieCompositionSpec.Asset(lottieAsset))
 
     val thumbnail by produceState<ImageBitmap?>(initialValue = null, key1 = thumbnailAsset) {
@@ -56,7 +56,7 @@ fun ExerciseLottie(
     }
 
     Box(
-        modifier = modifier.background(LottieCardBg),
+        modifier = modifier.background(containerColor),
     ) {
         if (composition == null) {
             val thumb = thumbnail
@@ -70,7 +70,7 @@ fun ExerciseLottie(
             } else {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val cx = size.width / 2f
-                    drawCircle(Color(0xFF98A3B3), radius = size.minDimension * 0.08f, center = Offset(cx, size.height * 0.3f))
+                    drawCircle(placeholderColor, radius = size.minDimension * 0.08f, center = Offset(cx, size.height * 0.3f))
                 }
             }
         } else {

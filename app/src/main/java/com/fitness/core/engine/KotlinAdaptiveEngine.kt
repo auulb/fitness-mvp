@@ -96,11 +96,40 @@ class KotlinAdaptiveEngine(
             throw EngineException("可用动作库摘要不能为空")
         }
         val equipmentSet = request.availableEquipment.toSet()
-        val candidates = request.exercises.filter { it.equipment in equipmentSet }.distinctBy { it.id }
-        if (candidates.isEmpty()) {
+        val activeInjuries = InjuryContraindication.parseInjuryCodes(request.injuryTags)
+        val equipFiltered = request.exercises
+            .filter { it.equipment in equipmentSet }
+            .distinctBy { it.id }
+        if (equipFiltered.isEmpty()) {
             throw EngineException("所选可用器械下没有可训练动作，请至少补充一类器械")
         }
-        return candidates.sortedBy { it.id }
+
+        val whitelistSet = request.selectedMainExerciseIds.toSet()
+        val basePool = if (whitelistSet.isNotEmpty()) {
+            val matched = equipFiltered.filter { it.id in whitelistSet }
+            if (matched.isNotEmpty()) matched else request.exercises.filter { it.id in whitelistSet }.distinctBy { it.id }
+        } else {
+            equipFiltered
+        }
+
+        val safePool = if (activeInjuries.isNotEmpty()) {
+            basePool.filter { ex ->
+                InjuryContraindication.conflictsWith(
+                    activeInjuries = activeInjuries,
+                    exerciseName = ex.nameZh,
+                    bodyPart = ex.bodyPart,
+                    equipment = ex.equipment,
+                    explicitTags = ex.injuryTags,
+                ).isEmpty()
+            }
+        } else {
+            basePool
+        }
+        if (safePool.isEmpty()) {
+            val tagsText = activeInjuries.joinToString("/") { it.displayName }
+            throw EngineException("当前伤痛避坑（$tagsText）与器械条件下没有可用动作，请调整动作包或器械")
+        }
+        return safePool.sortedBy { it.id }
     }
 
     private fun buildWeek(
@@ -114,10 +143,22 @@ class KotlinAdaptiveEngine(
         val template = splitTemplate(request.daysPerWeek)
         val budgetSeconds = request.sessionMinutes * 60L
         val targetCount = (request.sessionMinutes / 12).coerceIn(3, 6)
+        val activeInjuries = InjuryContraindication.parseInjuryCodes(request.injuryTags)
+        val focusParts = request.focusBodyParts.filter { it.isNotBlank() }.distinct()
+        val shouldAttachWarmups = request.warmupExerciseIds.isNotEmpty() ||
+            activeInjuries.isNotEmpty() ||
+            focusParts.isNotEmpty() ||
+            request.scene.isNotBlank() ||
+            request.selectedMainExerciseIds.isNotEmpty()
 
         val days = (1..request.daysPerWeek).map { dayIndex ->
             val spec = template[(dayIndex - 1) % template.size]
-            val chosen = selectExercisesForDay(candidates, spec.second, targetCount, seed, dayIndex)
+            val priority = if (focusParts.isNotEmpty()) {
+                (focusParts + spec.second).distinct()
+            } else {
+                spec.second
+            }
+            val chosen = selectExercisesForDay(candidates, priority, targetCount, seed, dayIndex)
             val planned = ArrayList<PlannedExercise>()
             var usedSeconds = 0L
             for (ex in chosen) {
@@ -141,7 +182,17 @@ class KotlinAdaptiveEngine(
                     ),
                 )
             }
-            TrainingDayPlan(dayIndex = dayIndex, focusLabel = spec.first, exercises = planned)
+            val warmups = if (shouldAttachWarmups) {
+                selectWarmupsForDay(request, activeInjuries, seed, dayIndex)
+            } else {
+                emptyList()
+            }
+            TrainingDayPlan(
+                dayIndex = dayIndex,
+                focusLabel = spec.first,
+                exercises = planned,
+                warmupExercises = warmups,
+            )
         }
         return WeekPlan(
             weekIndex = weekIndex,
@@ -263,8 +314,63 @@ class KotlinAdaptiveEngine(
         )
     }
 
-    private fun buildSummary(request: AdaptivePlanRequest, weeksCount: Int, prefix: String): String =
-        "${request.goal.label} · ${request.experienceLevel.label} · 每周 ${request.daysPerWeek} 练 · 单次约 ${request.sessionMinutes} 分钟 · 共 $weeksCount 周（$prefix）"
+    private fun selectWarmupsForDay(
+        request: AdaptivePlanRequest,
+        activeInjuries: Set<InjuryRegion>,
+        seed: Long,
+        dayIndex: Int,
+    ): List<PlannedExercise> {
+        val requestedWarmupIds = request.warmupExerciseIds.toSet()
+        val rawPool = if (requestedWarmupIds.isNotEmpty()) {
+            request.exercises.filter { it.id in requestedWarmupIds }
+        } else {
+            request.exercises.filter { InjuryContraindication.isWarmupCandidate(it) }
+        }
+        val safeWarmups = rawPool
+            .distinctBy { it.id }
+            .filter { ex ->
+                InjuryContraindication.conflictsWith(
+                    activeInjuries = activeInjuries,
+                    exerciseName = ex.nameZh,
+                    bodyPart = ex.bodyPart,
+                    equipment = ex.equipment,
+                    explicitTags = ex.injuryTags,
+                ).isEmpty()
+            }
+            .sortedBy { it.id }
+
+        if (safeWarmups.isEmpty()) return emptyList()
+        val pickTarget = minOf(3, maxOf(2, safeWarmups.size).coerceAtMost(safeWarmups.size))
+        val remaining = safeWarmups.toMutableList()
+        val picked = mutableListOf<PlannedExercise>()
+        var slot = 0L
+        while (picked.size < pickTarget && remaining.isNotEmpty()) {
+            val rng = SplitMix64(seed xor (dayIndex * 99991L) xor (slot * 12289L) xor 0x3C6EF372L)
+            val chosen = remaining.removeAt(rng.nextInt(remaining.size))
+            picked.add(
+                PlannedExercise(
+                    exerciseId = chosen.id,
+                    nameZh = chosen.nameZh,
+                    sets = 2,
+                    reps = chosen.defaultReps.coerceIn(10, 15),
+                    restSeconds = 30,
+                    rpe = 4.0,
+                    equipment = chosen.equipment,
+                    bodyPart = chosen.bodyPart,
+                ),
+            )
+            slot++
+        }
+        return picked
+    }
+
+    private fun buildSummary(request: AdaptivePlanRequest, weeksCount: Int, prefix: String): String {
+        val injuries = InjuryContraindication.parseInjuryCodes(request.injuryTags)
+        val injuryNote = if (injuries.isNotEmpty()) " · 避坑:${injuries.joinToString("/") { it.displayName }}" else ""
+        val focusNote = if (request.focusBodyParts.isNotEmpty()) " · 重点:${request.focusBodyParts.joinToString("/")}" else ""
+        val sceneNote = if (request.scene.isNotBlank()) " · ${request.scene}" else ""
+        return "${request.goal.label} · ${request.experienceLevel.label}$sceneNote · 每周 ${request.daysPerWeek} 练 · 单次约 ${request.sessionMinutes} 分钟 · 共 $weeksCount 周$injuryNote$focusNote（$prefix）"
+    }
 
     private fun formatPercent(rate: Double): String = "${floor(rate * 100 + 0.5).toInt()}%"
 

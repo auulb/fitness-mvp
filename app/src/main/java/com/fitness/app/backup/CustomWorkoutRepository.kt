@@ -1,7 +1,7 @@
 package com.fitness.app.backup
 
 import androidx.room.withTransaction
-import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.database.entity.WorkoutSessionEntity
@@ -17,41 +17,44 @@ import kotlinx.coroutines.flow.Flow
  */
 @Singleton
 class CustomWorkoutRepository @Inject constructor(
-    private val database: FitnessDatabase,
+    private val databaseHolder: DatabaseHolder,
 ) {
     fun observeActiveDraft(): Flow<WorkoutSessionEntity?> =
-        database.workoutSessionDao().observeActiveDraft()
+        databaseHolder.get().workoutSessionDao().observeActiveDraft()
 
     fun observeCompletedSessionCount(): Flow<Int> =
-        database.workoutSessionDao().observeCompletedCount()
+        databaseHolder.get().workoutSessionDao().observeCompletedCount()
 
     fun observeCompletedSetCount(): Flow<Int> =
-        database.workoutSessionDao().observeCompletedSetCount()
+        databaseHolder.get().workoutSessionDao().observeCompletedSetCount()
 
     suspend fun createFreeWorkoutDraft(
         title: String = "自由训练",
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): WorkoutSessionEntity = database.withTransaction {
-        val dao = database.workoutSessionDao()
-        dao.deleteAllDrafts()
-        val entity = WorkoutSessionEntity(
-            uuid = UUID.randomUUID().toString(),
-            title = title.ifBlank { "自由训练" },
-            planId = null,
-            dayIndex = null,
-            startedAtEpochMs = nowEpochMs,
-            finishedAtEpochMs = null,
-            durationSec = 0,
-            note = "",
-            isDraft = true,
-            updatedAtEpochMs = nowEpochMs,
-        )
-        val id = dao.insertSession(entity)
-        entity.copy(id = id)
+    ): WorkoutSessionEntity {
+        val database = databaseHolder.get()
+        return database.withTransaction {
+            val dao = database.workoutSessionDao()
+            dao.deleteAllDrafts()
+            val entity = WorkoutSessionEntity(
+                uuid = UUID.randomUUID().toString(),
+                title = title.ifBlank { "自由训练" },
+                planId = null,
+                dayIndex = null,
+                startedAtEpochMs = nowEpochMs,
+                finishedAtEpochMs = null,
+                durationSec = 0,
+                note = "",
+                isDraft = true,
+                updatedAtEpochMs = nowEpochMs,
+            )
+            val id = dao.insertSession(entity)
+            entity.copy(id = id)
+        }
     }
 
     suspend fun discardActiveDraft() {
-        database.workoutSessionDao().deleteAllDrafts()
+        databaseHolder.get().workoutSessionDao().deleteAllDrafts()
     }
 
     suspend fun createCustomExercise(
@@ -62,40 +65,43 @@ class CustomWorkoutRepository @Inject constructor(
         restSeconds: Int = 90,
         pinnedNote: String = "",
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): ExerciseEntity = database.withTransaction {
-        val cleanName = nameZh.trim()
-        require(cleanName.isNotEmpty()) { "动作名称不能为空" }
-        val dao = database.exerciseDao()
-        val nextId = dao.maxId().coerceAtLeast(1000) + 1
-        val uuid = UUID.randomUUID().toString()
-        val entity = ExerciseEntity(
-            id = nextId,
-            slug = "custom_${nextId}_${uuid.take(8)}",
-            nameZh = cleanName,
-            bodyPart = bodyPart.ifBlank { "胸" },
-            equipment = equipment.ifBlank { "徒手" },
-            difficulty = 1,
-            isFree = true,
-            defaultSets = 3,
-            defaultReps = 10,
-            restSeconds = restSeconds.coerceIn(10, 600),
-            stepsJson = "[]",
-            mistakesJson = "[]",
-            breathingTip = "",
-            lottieAsset = "",
-            thumbnailAsset = "",
-            substitutionIdsJson = "[]",
-            secondaryMusclesJson = "[]",
-            uuid = uuid,
-            measurementType = measurementType.name,
-            isCustom = true,
-            isPinned = false,
-            defaultUnit = "KG",
-            barbellWeightKg = 20.0,
-            pinnedNote = pinnedNote.trim(),
-            updatedAtEpochMs = nowEpochMs,
-        )
-        dao.upsert(entity)
-        entity
+    ): ExerciseEntity {
+        val database = databaseHolder.get()
+        return database.withTransaction {
+            val cleanName = nameZh.trim()
+            require(cleanName.isNotEmpty()) { "动作名称不能为空" }
+            val dao = database.exerciseDao()
+            val nextId = dao.maxId().coerceAtLeast(1000) + 1
+            val uuid = UUID.randomUUID().toString()
+            val entity = ExerciseEntity(
+                id = nextId,
+                slug = "custom_${nextId}_${uuid.take(8)}",
+                nameZh = cleanName,
+                bodyPart = bodyPart.ifBlank { "胸" },
+                equipment = equipment.ifBlank { "徒手" },
+                difficulty = 1,
+                isFree = true,
+                defaultSets = 3,
+                defaultReps = 10,
+                restSeconds = restSeconds.coerceIn(10, 600),
+                stepsJson = "[]",
+                mistakesJson = "[]",
+                breathingTip = "",
+                lottieAsset = "",
+                thumbnailAsset = "",
+                substitutionIdsJson = "[]",
+                secondaryMusclesJson = "[]",
+                uuid = uuid,
+                measurementType = measurementType.name,
+                isCustom = true,
+                isPinned = false,
+                defaultUnit = "KG",
+                barbellWeightKg = 20.0,
+                pinnedNote = pinnedNote.trim(),
+                updatedAtEpochMs = nowEpochMs,
+            )
+            dao.upsert(entity)
+            entity
+        }
     }
 }

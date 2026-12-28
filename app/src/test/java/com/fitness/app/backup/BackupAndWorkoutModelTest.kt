@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.FitnessDatabase
 import com.fitness.core.database.MIGRATION_3_4
 import com.fitness.core.database.entity.MeasurementType
@@ -50,9 +51,10 @@ class BackupAndWorkoutModelTest {
             .addMigrations(MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
+        val holder = DatabaseHolder(context) { db }
         prefs = LocalPreferencesStore(context)
-        backupManager = BackupManager(db, prefs)
-        customRepo = CustomWorkoutRepository(db)
+        backupManager = BackupManager(holder, prefs)
+        customRepo = CustomWorkoutRepository(holder)
     }
 
     @After

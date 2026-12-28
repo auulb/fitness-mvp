@@ -1,5 +1,6 @@
 package com.fitness.core.database.entity
 
+import com.fitness.core.database.stats.BodyweightVolumeCalculator
 import kotlinx.serialization.Serializable
 
 /**
@@ -29,12 +30,16 @@ enum class MeasurementType(
     }
 }
 
-/** 组类型：热身 / 正式 / 递减。热身组不计入有效训练容量。 */
+/** 组类型：热身 / 正式 / 递减 / 失败。热身组不计入有效训练容量。 */
 @Serializable
-enum class SetType(val displayName: String) {
-    WARMUP("热身"),
-    WORKING("正式"),
-    DROP("递减");
+enum class SetType(
+    val displayName: String,
+    val shortCode: String,
+) {
+    WARMUP("热身", "W"),
+    WORKING("正式", "N"),
+    DROP("递减", "D"),
+    FAILURE("失败", "F");
 
     companion object {
         fun fromNameOrDefault(raw: String?): SetType =
@@ -81,32 +86,34 @@ enum class WeightUnit(val label: String) {
 }
 
 /**
- * 统一计算单组有效训练容量（kg）：
+ * 统一计算单组有效训练容量（kg），需要区分「无体重不可计算」时请使用
+ * [computeSetVolumeKgOrNull] 或 [BodyweightVolumeCalculator.evaluate]。
+ *
  * - 仅已完成且非热身组计入容量；
- * - 自重辅助若传入 userBodyweightKg，则有效负重 = max(0, bodyweight - assistWeight)，否则不计负数容量；
- * - 自身加重若传入 userBodyweightKg，则有效负重 = bodyweight + addedWeight，否则按附加重量计。
+ * - 自重辅助若传入有效 `userBodyweightKg`，有效负重 = max(0, bodyweight - assistWeight)；
+ * - 自身加重若传入有效 `userBodyweightKg`，有效负重 = bodyweight + addedWeight；
+ * - 无有效体重记录时绝不假定默认体重（返回 0.0 兼容旧调用方）。
  */
 fun computeSetVolumeKg(
     measurementType: MeasurementType,
     set: WorkoutSetEntity,
     userBodyweightKg: Double? = null,
-): Double {
-    if (!set.isDone) return 0.0
-    if (set.setType == SetType.WARMUP.name) return 0.0
-    val reps = set.reps ?: return 0.0
-    if (reps <= 0) return 0.0
-    val weight = set.weightKg ?: 0.0
-    return when (measurementType) {
-        MeasurementType.STRENGTH -> if (weight > 0.0) weight * reps else 0.0
-        MeasurementType.WEIGHTED_BODYWEIGHT -> {
-            val effective = (userBodyweightKg ?: 0.0) + weight
-            if (effective > 0.0) effective * reps else 0.0
-        }
-        MeasurementType.ASSISTED_BODYWEIGHT -> {
-            val bw = userBodyweightKg ?: return 0.0
-            val effective = (bw - weight).coerceAtLeast(0.0)
-            effective * reps
-        }
-        else -> 0.0
-    }
-}
+): Double = BodyweightVolumeCalculator.calculateVolumeKgOrNull(
+    measurementType = measurementType,
+    set = set,
+    userBodyweightKg = userBodyweightKg,
+) ?: 0.0
+
+/**
+ * 严谨容量计算：当 `WEIGHTED_BODYWEIGHT` / `ASSISTED_BODYWEIGHT` 缺少有效体重时返回 `null`，
+ * 以便 UI 展示次数与附加/辅助重并提示录入体重。
+ */
+fun computeSetVolumeKgOrNull(
+    measurementType: MeasurementType,
+    set: WorkoutSetEntity,
+    userBodyweightKg: Double? = null,
+): Double? = BodyweightVolumeCalculator.calculateVolumeKgOrNull(
+    measurementType = measurementType,
+    set = set,
+    userBodyweightKg = userBodyweightKg,
+)

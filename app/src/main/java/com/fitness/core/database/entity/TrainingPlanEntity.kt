@@ -33,6 +33,9 @@ data class TrainingPlanEntity(
     @ColumnInfo(name = "uuid", defaultValue = "''") val uuid: String = "builtin-plan-$id",
     @ColumnInfo(name = "is_custom", defaultValue = "0") val isCustom: Boolean = false,
     @ColumnInfo(name = "updated_at", defaultValue = "0") val updatedAtEpochMs: Long = 0L,
+    @ColumnInfo(name = "folder_id") val folderId: Long? = null,
+    @ColumnInfo(name = "color_hex", defaultValue = "''") val colorHex: String = "",
+    @ColumnInfo(name = "source", defaultValue = "'BUILTIN'") val source: String = "BUILTIN",
 ) {
     val isFree: Boolean
         get() = requiredTier == "FREE"
