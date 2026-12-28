@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +51,7 @@ import com.fitness.app.backup.AppPreferences
 import com.fitness.app.backup.LocalPreferencesStore
 import com.fitness.feature.body.BodyMetricsScreen
 import com.fitness.feature.diet.DietScreen
+import com.fitness.feature.settings.governance.DataGovernanceScreen
 import com.fitness.feature.home.HomeScreen
 import com.fitness.feature.home.adaptive.AdaptivePlanScreen
 import com.fitness.feature.home.plan.PlanDetailScreen
@@ -206,7 +209,43 @@ fun FitnessApp(
                 )
             }
             composable(FitnessRoutes.SETTINGS) {
-                LocalSettingsScreen()
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                            .clickable {
+                                navController.navigate(FitnessRoutes.DATA_GOVERNANCE) { launchSingleTop = true }
+                            },
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "数据导入与治理",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "Hevy / Strong / 训记 CSV · 动作合并去重 · 健康校验重算",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                )
+                            }
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                        }
+                    }
+                    LocalSettingsScreen()
+                }
             }
             composable(
                 route = FitnessRoutes.PLAN_LIBRARY_PATTERN,
@@ -302,6 +341,11 @@ fun FitnessApp(
             }
             composable(FitnessRoutes.MEMOS) {
                 MemoScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(FitnessRoutes.DATA_GOVERNANCE) {
+                DataGovernanceScreen(
                     onBack = { navController.popBackStack() },
                 )
             }
