@@ -6,6 +6,9 @@ import com.fitness.app.backup.AppPreferences
 import com.fitness.app.backup.ButtonSize
 import com.fitness.app.backup.InputColumnOrder
 import com.fitness.app.backup.LocalPreferencesStore
+import com.fitness.app.backup.RestTimerMode
+import com.fitness.app.backup.RestVolumeLevel
+import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.database.entity.SetFeel
 import com.fitness.core.database.entity.SetSide
@@ -14,7 +17,8 @@ import com.fitness.core.database.entity.WeightUnit
 import com.fitness.core.database.entity.WorkoutSessionEntity
 import com.fitness.core.tools.PlateCalculator
 import com.fitness.feature.workout.timer.ElapsedClock
-import com.fitness.feature.workout.timer.RestTimer
+import com.fitness.feature.workout.timer.RestTimerController
+import com.fitness.feature.workout.timer.RestTimerSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +48,7 @@ class WorkoutLoggerViewModel @Inject constructor(
     private val clock: Clock,
 ) : ViewModel() {
 
-    private val restTimer = RestTimer(elapsedClock)
+    private val restTimer = RestTimerController(elapsedClock, clock)
     private var sessionStartElapsedMs: Long = elapsedClock.elapsedRealtimeMs()
     private var baseElapsedSeconds: Int = 0
     private var persistJob: Job? = null
@@ -58,6 +62,7 @@ class WorkoutLoggerViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             preferencesStore.preferences.collect { prefs ->
+                restTimer.setMode(prefs.restTimerMode)
                 _uiState.value = applyPreferences(_uiState.value, prefs)
             }
         }
@@ -75,6 +80,10 @@ class WorkoutLoggerViewModel @Inject constructor(
             vibrateOnButton = prefs.vibrateOnButton,
             prefillMode = prefs.prefillMode,
             copySetNotes = prefs.copySetNotes,
+            restTimerMode = prefs.restTimerMode,
+            restAutoStart = prefs.restAutoStart,
+            restAdjustUpdatesDefault = prefs.restAdjustUpdatesDefault,
+            restVolumeLevel = prefs.restVolumeLevel,
         )
 
     fun initializeIfNeeded(
@@ -135,6 +144,9 @@ class WorkoutLoggerViewModel @Inject constructor(
                     pinnedNote = meta?.pinnedNote ?: seed?.pinnedNote.orEmpty(),
                     lottieAsset = meta?.lottieAsset ?: seed?.lottieAsset.orEmpty(),
                     thumbnailAsset = meta?.thumbnailAsset ?: seed?.thumbnailAsset.orEmpty(),
+                    supersetGroup = we.supersetGroup,
+                    alternativeExerciseUuids = meta?.let { parseAlternativeUuids(it.alternativeExerciseUuids) }
+                        ?: seed?.alternativeExerciseUuids.orEmpty(),
                     sets = sets.map { ws ->
                         LoggerSetRow(
                             id = ws.uuid,
@@ -181,6 +193,9 @@ class WorkoutLoggerViewModel @Inject constructor(
                     pinnedNote = meta?.pinnedNote ?: seed.pinnedNote,
                     lottieAsset = meta?.lottieAsset ?: seed.lottieAsset,
                     thumbnailAsset = meta?.thumbnailAsset ?: seed.thumbnailAsset,
+                    supersetGroup = seed.supersetGroup,
+                    alternativeExerciseUuids = meta?.let { parseAlternativeUuids(it.alternativeExerciseUuids) }
+                        ?: seed.alternativeExerciseUuids,
                     sets = rows,
                 )
             }
@@ -218,33 +233,56 @@ class WorkoutLoggerViewModel @Inject constructor(
         persistDraftNow(newState)
     }
 
-    /** 兼容旧页替换/自定义动作后的实时同步（保留已完成组）。 */
+    /**
+     * 兼容旧页替换/自定义动作后的实时同步（保留已完成组），
+     * 并完整刷新 defaultUnit / barbellWeightKg / pinnedNote / alternativeExerciseUuids / restSeconds 等元数据。
+     */
     fun syncExerciseSeeds(seeds: List<LoggerExerciseSeed>) {
         val state = _uiState.value
         if (!state.isInitialized || state.isCompleted) return
         val updated = state.exercises.mapIndexed { idx, block ->
             val seed = seeds.getOrNull(idx) ?: return@mapIndexed block
-            if (seed.exerciseId == block.exerciseId && seed.restSeconds == block.restSeconds) {
-                block
-            } else {
-                block.copy(
-                    exerciseId = seed.exerciseId,
-                    name = seed.name,
-                    bodyPart = seed.bodyPart,
-                    equipment = seed.equipment,
-                    measurementType = seed.measurementType,
-                    unit = seed.defaultUnit,
-                    barbellWeightKg = seed.barbellWeightKg,
-                    restSeconds = seed.restSeconds,
-                    pinnedNote = seed.pinnedNote,
-                    lottieAsset = seed.lottieAsset,
-                    thumbnailAsset = seed.thumbnailAsset,
-                )
-            }
+            val candidate = block.copy(
+                exerciseId = seed.exerciseId,
+                name = seed.name,
+                bodyPart = seed.bodyPart,
+                equipment = seed.equipment,
+                measurementType = seed.measurementType,
+                unit = seed.defaultUnit,
+                barbellWeightKg = seed.barbellWeightKg,
+                restSeconds = seed.restSeconds,
+                pinnedNote = seed.pinnedNote,
+                lottieAsset = seed.lottieAsset,
+                thumbnailAsset = seed.thumbnailAsset,
+                alternativeExerciseUuids = seed.alternativeExerciseUuids,
+            )
+            if (candidate == block) block else candidate
         }
         if (updated != state.exercises) {
             commitState(state.copy(exercises = updated))
         }
+    }
+
+    /** 用数据库最新元数据补全 seeds 后再同步（防止旧页交换动作时遗漏单位/杆重/置顶备注/备选动作）。 */
+    suspend fun syncExerciseSeedsFromDb(seeds: List<LoggerExerciseSeed>) {
+        val metaById = repository.loadExerciseMetadata(seeds.map { it.exerciseId }.toSet())
+        val hydrated = seeds.map { seed ->
+            val meta = metaById[seed.exerciseId] ?: return@map seed
+            seed.copy(
+                name = meta.nameZh,
+                bodyPart = meta.bodyPart,
+                equipment = meta.equipment,
+                measurementType = meta.measurementTypeEnum,
+                defaultUnit = WeightUnit.fromNameOrDefault(meta.defaultUnit),
+                barbellWeightKg = meta.barbellWeightKg,
+                restSeconds = seed.restSeconds,
+                pinnedNote = meta.pinnedNote,
+                lottieAsset = meta.lottieAsset,
+                thumbnailAsset = meta.thumbnailAsset,
+                alternativeExerciseUuids = parseAlternativeUuids(meta.alternativeExerciseUuids),
+            )
+        }
+        syncExerciseSeeds(hydrated)
     }
 
     private fun elapsedSecondsNow(): Int {
@@ -252,13 +290,33 @@ class WorkoutLoggerViewModel @Inject constructor(
         return baseElapsedSeconds + (deltaMs / 1000L).toInt()
     }
 
+    private fun applyTimerSnapshot(state: LoggerUiState, snap: RestTimerSnapshot): LoggerUiState =
+        state.copy(
+            restTimerMode = snap.mode,
+            restDisplaySeconds = snap.displaySeconds,
+            restRemainingSeconds = snap.displaySeconds,
+            restTotalSeconds = snap.totalSeconds,
+            restProgress = snap.progress,
+            isResting = snap.isRunning,
+        )
+
+    fun restTimerSnapshot(): RestTimerSnapshot = restTimer.snapshot()
+
+    /** 倒计时自然归零时返回一次震动/音量提示配置，随后自动清零避免重复播报。 */
+    fun consumeRestCompletionCue(): Pair<Boolean, RestVolumeLevel>? {
+        return if (restTimer.consumeCompletionEvent()) {
+            val prefs = preferencesStore.readAppPreferences()
+            prefs.vibrateOnButton to prefs.restVolumeLevel
+        } else {
+            null
+        }
+    }
+
     fun refreshTimers() {
         val state = _uiState.value
         if (!state.isInitialized || state.isCompleted || state.isDeleted) return
-        _uiState.value = state.copy(
-            restRemainingSeconds = restTimer.remainingSeconds,
-            restTotalSeconds = restTimer.totalSeconds,
-            isResting = restTimer.isRunning,
+        val snap = restTimer.snapshot()
+        _uiState.value = applyTimerSnapshot(state, snap).copy(
             totalElapsedSeconds = elapsedSecondsNow(),
         )
     }
@@ -289,6 +347,28 @@ class WorkoutLoggerViewModel @Inject constructor(
 
     fun dismissNotice() {
         _uiState.value = _uiState.value.copy(inlineNotice = null)
+    }
+
+    fun setRestTimerMode(mode: RestTimerMode) {
+        restTimer.setMode(mode)
+        preferencesStore.update { it.copy(restTimerMode = mode) }
+        refreshTimers()
+    }
+
+    fun toggleRestAutoStart() {
+        preferencesStore.update { it.copy(restAutoStart = !it.restAutoStart) }
+    }
+
+    fun toggleRestAdjustUpdatesDefault() {
+        preferencesStore.update { it.copy(restAdjustUpdatesDefault = !it.restAdjustUpdatesDefault) }
+    }
+
+    fun toggleVibrateOnButton() {
+        preferencesStore.update { it.copy(vibrateOnButton = !it.vibrateOnButton) }
+    }
+
+    fun setRestVolumeLevel(level: RestVolumeLevel) {
+        preferencesStore.update { it.copy(restVolumeLevel = level) }
     }
 
     // ======================== 动作与组选择 / 定制键盘 ========================
@@ -390,13 +470,17 @@ class WorkoutLoggerViewModel @Inject constructor(
     }
 
     fun toggleUnitForCurrentExercise() {
+        toggleUnitForExercise(_uiState.value.currentExerciseIndex)
+    }
+
+    fun toggleUnitForExercise(index: Int) {
         val state = _uiState.value
-        val ex = state.currentExercise ?: return
+        val ex = state.exercises.getOrNull(index) ?: return
         val nextUnit = if (ex.unit == WeightUnit.KG) WeightUnit.LBS else WeightUnit.KG
         val updatedExercises = state.exercises.toMutableList().also {
-            it[state.currentExerciseIndex] = ex.copy(unit = nextUnit)
+            it[index] = ex.copy(unit = nextUnit)
         }
-        val buffer = if (state.activeField == ActiveKeyboardField.WEIGHT) {
+        val buffer = if (index == state.currentExerciseIndex && state.activeField == ActiveKeyboardField.WEIGHT) {
             state.currentSet?.weightKg?.let { WeightUnitConverter.formatWeight(it, nextUnit) }.orEmpty()
         } else {
             state.keyboardInputBuffer
@@ -409,6 +493,188 @@ class WorkoutLoggerViewModel @Inject constructor(
             ),
         )
     }
+
+    fun setMeasurementTypeForExercise(index: Int, type: MeasurementType) {
+        val state = _uiState.value
+        val ex = state.exercises.getOrNull(index) ?: return
+        val updatedExercises = state.exercises.toMutableList().also {
+            it[index] = ex.copy(measurementType = type)
+        }
+        commitState(
+            state.copy(
+                exercises = updatedExercises,
+                inlineNotice = "已临时更改「${ex.name}」记录类型为 ${type.displayName}",
+            ),
+        )
+    }
+
+    fun setRestSecondsForExercise(index: Int, seconds: Int) {
+        val safe = seconds.coerceIn(RestTimerController.MIN_REST_SECONDS, RestTimerController.MAX_REST_SECONDS)
+        val state = _uiState.value
+        val ex = state.exercises.getOrNull(index) ?: return
+        val updatedExercises = state.exercises.toMutableList().also {
+            it[index] = ex.copy(restSeconds = safe)
+        }
+        commitState(
+            state.copy(
+                exercises = updatedExercises,
+                restTotalSeconds = if (index == state.currentExerciseIndex && !state.isResting) safe else state.restTotalSeconds,
+                inlineNotice = "已将「${ex.name}」休息时间设为 ${safe}s",
+            ),
+        )
+    }
+
+    /** 会话底部「统一设置休息时间」：一键更新本场全部动作休息秒数。 */
+    fun applyUniformRestSeconds(seconds: Int) {
+        val safe = seconds.coerceIn(RestTimerController.MIN_REST_SECONDS, RestTimerController.MAX_REST_SECONDS)
+        val state = _uiState.value
+        if (state.exercises.isEmpty()) return
+        val updatedExercises = state.exercises.map { it.copy(restSeconds = safe) }
+        commitState(
+            state.copy(
+                exercises = updatedExercises,
+                restTotalSeconds = if (!state.isResting) safe else state.restTotalSeconds,
+                inlineNotice = "已统一设置本场全部动作休息时间为 ${safe}s",
+            ),
+        )
+    }
+
+    fun moveExercise(fromIndex: Int, toIndex: Int) {
+        val state = _uiState.value
+        if (fromIndex !in state.exercises.indices || toIndex !in state.exercises.indices || fromIndex == toIndex) return
+        val currentUuid = state.currentExercise?.uuid
+        val mutable = state.exercises.toMutableList()
+        val moved = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, moved)
+        val newCurrentIdx = currentUuid?.let { uuid -> mutable.indexOfFirst { it.uuid == uuid }.takeIf { it >= 0 } }
+            ?: toIndex
+        commitState(
+            state.copy(
+                exercises = mutable,
+                currentExerciseIndex = newCurrentIdx,
+                inlineNotice = "已调整动作顺序",
+            ),
+        )
+    }
+
+    /** 一键无痛替换（备选动作或替代动作）：保留已完成组，完整刷新单位/杆重/置顶备注/备选列表/休息秒数。 */
+    fun replaceExerciseWith(index: Int, newExercise: ExerciseEntity) {
+        val state = _uiState.value
+        val old = state.exercises.getOrNull(index) ?: return
+        val replacement = old.copy(
+            exerciseId = newExercise.id,
+            name = newExercise.nameZh,
+            bodyPart = newExercise.bodyPart,
+            equipment = newExercise.equipment,
+            measurementType = newExercise.measurementTypeEnum,
+            unit = WeightUnit.fromNameOrDefault(newExercise.defaultUnit),
+            barbellWeightKg = newExercise.barbellWeightKg,
+            restSeconds = newExercise.restSeconds,
+            pinnedNote = newExercise.pinnedNote,
+            lottieAsset = newExercise.lottieAsset,
+            thumbnailAsset = newExercise.thumbnailAsset,
+            alternativeExerciseUuids = parseAlternativeUuids(newExercise.alternativeExerciseUuids),
+        )
+        val updatedExercises = state.exercises.toMutableList().also { it[index] = replacement }
+        commitState(
+            state.copy(
+                exercises = updatedExercises,
+                plateBarWeightKg = if (index == state.currentExerciseIndex) replacement.barbellWeightKg else state.plateBarWeightKg,
+                inlineNotice = "已将「${old.name}」替换为「${newExercise.nameZh}」",
+            ),
+        )
+    }
+
+    fun deleteExerciseAt(index: Int) {
+        val state = _uiState.value
+        if (index !in state.exercises.indices) return
+        val removed = state.exercises[index]
+        val remaining = state.exercises.toMutableList().also { it.removeAt(index) }
+        val newCurrentIdx = if (remaining.isEmpty()) 0 else state.currentExerciseIndex.coerceIn(0, remaining.lastIndex)
+        val newSetIdx = remaining.getOrNull(newCurrentIdx)?.sets?.indexOfFirst { !it.isDone }?.coerceAtLeast(0) ?: 0
+        commitState(
+            state.copy(
+                exercises = remaining,
+                currentExerciseIndex = newCurrentIdx,
+                selectedSetIndex = newSetIdx,
+                inlineNotice = "已删除动作「${removed.name}」",
+            ),
+        )
+    }
+
+    /**
+     * 训练中多选批量加动作，并可选一键编为临时超级组（严格校验 2–3 个动作）。
+     */
+    suspend fun addExercisesBatch(
+        exercises: List<ExerciseEntity>,
+        groupAsSuperset: Boolean,
+    ): Boolean {
+        val state = _uiState.value
+        if (exercises.isEmpty()) return false
+        if (groupAsSuperset && exercises.size !in 2..3) {
+            _uiState.value = state.copy(inlineNotice = "临时超级组需选择 2–3 个动作")
+            return false
+        }
+        val prefs = preferencesStore.readAppPreferences()
+        val assignedGroup = if (groupAsSuperset) {
+            (state.exercises.mapNotNull { it.supersetGroup }.maxOrNull() ?: 0) + 1
+        } else {
+            null
+        }
+        val newBlocks = exercises.map { ex ->
+            val prevSets = repository.loadLastCompletedSets(ex.id)
+            val rows = LoggerOperations.applyPrefill(
+                previousSets = prevSets,
+                targetCount = ex.defaultSets.coerceAtLeast(1),
+                prefillMode = prefs.prefillMode,
+                copySetNotes = prefs.copySetNotes,
+            )
+            LoggerExerciseBlock(
+                uuid = UUID.randomUUID().toString(),
+                exerciseId = ex.id,
+                name = ex.nameZh,
+                bodyPart = ex.bodyPart,
+                equipment = ex.equipment,
+                measurementType = ex.measurementTypeEnum,
+                unit = WeightUnit.fromNameOrDefault(ex.defaultUnit),
+                barbellWeightKg = ex.barbellWeightKg,
+                restSeconds = ex.restSeconds,
+                pinnedNote = ex.pinnedNote,
+                lottieAsset = ex.lottieAsset,
+                thumbnailAsset = ex.thumbnailAsset,
+                supersetGroup = assignedGroup,
+                alternativeExerciseUuids = parseAlternativeUuids(ex.alternativeExerciseUuids),
+                sets = rows,
+            )
+        }
+        val notice = if (assignedGroup != null) {
+            "已加入 ${newBlocks.size} 个动作并编为超级组 S$assignedGroup"
+        } else {
+            "已批量加入 ${newBlocks.size} 个动作"
+        }
+        val updated = state.exercises + newBlocks
+        commitState(
+            state.copy(
+                exercises = updated,
+                currentExerciseIndex = state.exercises.size,
+                selectedSetIndex = 0,
+                plateBarWeightKg = newBlocks.firstOrNull()?.barbellWeightKg ?: state.plateBarWeightKg,
+                inlineNotice = notice,
+            ),
+        )
+        return true
+    }
+
+    suspend fun loadAlternativeExercises(exerciseIndex: Int): List<ExerciseEntity> {
+        val block = _uiState.value.exercises.getOrNull(exerciseIndex) ?: return emptyList()
+        return repository.loadExercisesByUuids(block.alternativeExerciseUuids)
+    }
+
+    suspend fun loadAllActiveExercises(): List<ExerciseEntity> =
+        repository.loadAllActiveExercises()
+
+    suspend fun loadExerciseDetail(exerciseId: Int): ExerciseEntity? =
+        repository.loadExerciseById(exerciseId)
 
     fun toggleSetTypeFlag(flag: SetType) {
         val state = _uiState.value
@@ -516,10 +782,16 @@ class WorkoutLoggerViewModel @Inject constructor(
             it[exerciseIndex] = ex.copy(sets = updatedSets)
         }
 
+        val prefs = preferencesStore.readAppPreferences()
         val shouldStartRest = toggled.isDone && toggled.setType != SetType.WARMUP &&
-            preferencesStore.readAppPreferences().restAutoStart
+            prefs.restAutoStart
         if (shouldStartRest) {
-            restTimer.start(ex.restSeconds)
+            restTimer.start(
+                durationSeconds = ex.restSeconds,
+                mode = prefs.restTimerMode,
+                exerciseIndex = exerciseIndex,
+                exerciseId = ex.exerciseId,
+            )
         }
 
         val nextFocusIdx = if (toggled.isDone) {
@@ -532,14 +804,15 @@ class WorkoutLoggerViewModel @Inject constructor(
             setIndex
         }
 
+        val snap = restTimer.snapshot()
         commitState(
-            state.copy(
-                exercises = updatedExercises,
-                currentExerciseIndex = exerciseIndex,
-                selectedSetIndex = nextFocusIdx,
-                restRemainingSeconds = restTimer.remainingSeconds,
-                restTotalSeconds = restTimer.totalSeconds,
-                isResting = restTimer.isRunning,
+            applyTimerSnapshot(
+                state.copy(
+                    exercises = updatedExercises,
+                    currentExerciseIndex = exerciseIndex,
+                    selectedSetIndex = nextFocusIdx,
+                ),
+                snap,
             ),
         )
     }
@@ -667,14 +940,54 @@ class WorkoutLoggerViewModel @Inject constructor(
 
     fun manualStartRestTimer(exerciseIndex: Int = _uiState.value.currentExerciseIndex) {
         val ex = _uiState.value.exercises.getOrNull(exerciseIndex) ?: return
-        restTimer.start(ex.restSeconds)
+        val prefs = preferencesStore.readAppPreferences()
+        restTimer.start(
+            durationSeconds = ex.restSeconds,
+            mode = prefs.restTimerMode,
+            exerciseIndex = exerciseIndex,
+            exerciseId = ex.exerciseId,
+        )
         refreshTimers()
     }
 
-    fun addRest15Seconds() {
-        restTimer.add15Seconds()
+    fun adjustRestSeconds(deltaSeconds: Int) {
+        val state = _uiState.value
+        val prefs = preferencesStore.readAppPreferences()
+        val updateDefault = prefs.restAdjustUpdatesDefault
+        val newDefault = restTimer.adjustSeconds(deltaSeconds = deltaSeconds, updateDefault = updateDefault)
+        if (updateDefault && newDefault != null) {
+            val targetIdx = restTimer.snapshot().exerciseIndex ?: state.currentExerciseIndex
+            val ex = state.exercises.getOrNull(targetIdx)
+            if (ex != null) {
+                val updatedExercises = state.exercises.toMutableList().also {
+                    it[targetIdx] = ex.copy(restSeconds = newDefault)
+                }
+                val snap = restTimer.snapshot()
+                commitState(
+                    applyTimerSnapshot(
+                        state.copy(
+                            exercises = updatedExercises,
+                            inlineNotice = "已同步更新「${ex.name}」默认休息为 ${newDefault}s",
+                        ),
+                        snap,
+                    ),
+                )
+                viewModelScope.launch {
+                    repository.updateExerciseDefaultRestSeconds(
+                        exerciseId = ex.exerciseId,
+                        restSeconds = newDefault,
+                        updatedAtEpochMs = clock.millis(),
+                    )
+                }
+                return
+            }
+        }
         refreshTimers()
     }
+
+    fun addRest15Seconds() = adjustRestSeconds(15)
+
+    fun subtractRest15Seconds() = adjustRestSeconds(-15)
 
     fun skipRest() {
         restTimer.skip()

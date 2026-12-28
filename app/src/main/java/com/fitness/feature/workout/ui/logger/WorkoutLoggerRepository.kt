@@ -29,6 +29,40 @@ class WorkoutLoggerRepository @Inject constructor(
         return database.exerciseDao().getAll().filter { it.id in exerciseIds }.associateBy { it.id }
     }
 
+    suspend fun loadAllActiveExercises(): List<com.fitness.core.database.entity.ExerciseEntity> =
+        database.exerciseDao().getActiveExercises()
+
+    suspend fun loadExerciseById(exerciseId: Int): com.fitness.core.database.entity.ExerciseEntity? =
+        database.exerciseDao().findById(exerciseId)
+
+    suspend fun loadExercisesByUuids(uuids: List<String>): List<com.fitness.core.database.entity.ExerciseEntity> {
+        if (uuids.isEmpty()) return emptyList()
+        val byUuid = database.exerciseDao().getActiveExercises().associateBy { it.uuid }
+        return uuids.mapNotNull { byUuid[it] }
+    }
+
+    suspend fun updateExerciseDefaultRestSeconds(
+        exerciseId: Int,
+        restSeconds: Int,
+        updatedAtEpochMs: Long,
+    ) {
+        val dao = database.exerciseDao()
+        val existing = dao.findById(exerciseId) ?: return
+        dao.updateConfig(
+            id = existing.id,
+            isPinned = existing.isPinned,
+            defaultUnit = existing.defaultUnit,
+            barbellWeightKg = existing.barbellWeightKg,
+            restSeconds = restSeconds,
+            pinnedNote = existing.pinnedNote,
+            updatedAt = updatedAtEpochMs,
+        )
+    }
+
+    suspend fun deleteAllDrafts() {
+        database.workoutSessionDao().deleteAllDrafts()
+    }
+
     suspend fun loadActiveDraftSnapshot(): DeletedSessionSnapshot? {
         val sessionDao = database.workoutSessionDao()
         val draft = sessionDao.getActiveDraft() ?: return null
@@ -54,6 +88,7 @@ class WorkoutLoggerRepository @Inject constructor(
                     unit = block.unit.name,
                     measurementType = block.measurementType.name,
                     restSec = block.restSeconds,
+                    supersetGroup = block.supersetGroup,
                     updatedAtEpochMs = session.updatedAtEpochMs,
                 ),
             )
@@ -86,6 +121,7 @@ class WorkoutLoggerRepository @Inject constructor(
                     unit = block.unit.name,
                     measurementType = block.measurementType.name,
                     restSec = block.restSeconds,
+                    supersetGroup = block.supersetGroup,
                     updatedAtEpochMs = completed.updatedAtEpochMs,
                 ),
             )

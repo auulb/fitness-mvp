@@ -3,6 +3,8 @@ package com.fitness.feature.workout.ui.logger
 import com.fitness.app.backup.ButtonSize
 import com.fitness.app.backup.InputColumnOrder
 import com.fitness.app.backup.PrefillMode
+import com.fitness.app.backup.RestTimerMode
+import com.fitness.app.backup.RestVolumeLevel
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.database.entity.SetFeel
 import com.fitness.core.database.entity.SetSide
@@ -117,6 +119,8 @@ data class LoggerExerciseBlock(
     val lottieAsset: String,
     val thumbnailAsset: String,
     val sets: List<LoggerSetRow>,
+    val supersetGroup: Int? = null,
+    val alternativeExerciseUuids: List<String> = emptyList(),
 ) {
     val doneSetCount: Int get() = sets.count { it.isDone }
 }
@@ -153,7 +157,15 @@ data class LoggerExerciseSeed(
     val pinnedNote: String = "",
     val lottieAsset: String = "",
     val thumbnailAsset: String = "",
+    val supersetGroup: Int? = null,
+    val alternativeExerciseUuids: List<String> = emptyList(),
 )
+
+fun parseAlternativeUuids(raw: String): List<String> =
+    raw.split(',')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
 
 data class LoggerUiState(
     val isInitialized: Boolean = false,
@@ -184,7 +196,9 @@ data class LoggerUiState(
     val lastDeletedSet: DeletedSetSnapshot? = null,
     val lastDeletedSession: DeletedSessionSnapshot? = null,
     val restRemainingSeconds: Int = 0,
+    val restDisplaySeconds: Int = 0,
     val restTotalSeconds: Int = 90,
+    val restProgress: Float = 0f,
     val isResting: Boolean = false,
     val totalElapsedSeconds: Int = 0,
     val inlineNotice: String? = null,
@@ -199,6 +213,10 @@ data class LoggerUiState(
     val vibrateOnButton: Boolean = true,
     val prefillMode: PrefillMode = PrefillMode.GRAY_PLACEHOLDER,
     val copySetNotes: Boolean = false,
+    val restTimerMode: RestTimerMode = RestTimerMode.COUNTDOWN,
+    val restAutoStart: Boolean = true,
+    val restAdjustUpdatesDefault: Boolean = false,
+    val restVolumeLevel: RestVolumeLevel = RestVolumeLevel.MEDIUM,
 ) {
     val currentExercise: LoggerExerciseBlock? get() = exercises.getOrNull(currentExerciseIndex)
     val currentSet: LoggerSetRow? get() = currentExercise?.sets?.getOrNull(selectedSetIndex)
