@@ -1,7 +1,7 @@
 package com.fitness.app.backup
 
 import androidx.room.withTransaction
-import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.TrainingPlanEntity
 import com.fitness.core.database.entity.WorkoutExerciseEntity
@@ -22,7 +22,7 @@ import kotlinx.serialization.json.Json
  */
 @Singleton
 class BackupManager @Inject constructor(
-    private val database: FitnessDatabase,
+    private val databaseHolder: DatabaseHolder,
     private val preferencesStore: LocalPreferencesStore,
 ) {
     private val json = Json {
@@ -35,6 +35,7 @@ class BackupManager @Inject constructor(
         appVersion: String,
         exportedAtEpochMs: Long = System.currentTimeMillis(),
     ): String {
+        val database = databaseHolder.get()
         val exerciseDao = database.exerciseDao()
         val planDao = database.planDao()
         val sessionDao = database.workoutSessionDao()
@@ -216,6 +217,7 @@ class BackupManager @Inject constructor(
         var customPlansUpserted = 0
         var setsImported = 0
 
+        val database = databaseHolder.get()
         database.withTransaction {
             val exerciseDao = database.exerciseDao()
             val planDao = database.planDao()
@@ -424,6 +426,7 @@ class BackupManager @Inject constructor(
                 .atStartOfDay(zoneId).toInstant().toEpochMilli()
         }
 
+        val database = databaseHolder.get()
         val sessionDao = database.workoutSessionDao()
         val exerciseDao = database.exerciseDao()
         val nameByExerciseId = exerciseDao.getAll().associate { it.id to it.nameZh }

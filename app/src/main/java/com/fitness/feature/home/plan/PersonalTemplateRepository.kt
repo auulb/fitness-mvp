@@ -1,7 +1,7 @@
 package com.fitness.feature.home.plan
 
 import androidx.room.withTransaction
-import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.entity.PlanDay
 import com.fitness.core.database.entity.PlanExerciseItem
 import com.fitness.core.database.entity.TemplateFolderEntity
@@ -22,13 +22,13 @@ private val templateDaysJson = Json { ignoreUnknownKeys = true }
  */
 @Singleton
 class PersonalTemplateRepository @Inject constructor(
-    private val database: FitnessDatabase,
+    private val databaseHolder: DatabaseHolder,
 ) {
     fun observeFolders(): Flow<List<TemplateFolderEntity>> =
-        database.periodizationDao().observeFolders()
+        databaseHolder.get().periodizationDao().observeFolders()
 
     fun observePlans(): Flow<List<TrainingPlanEntity>> =
-        database.planDao().observeAll()
+        databaseHolder.get().planDao().observeAll()
 
     suspend fun createFolder(
         name: String,
@@ -37,7 +37,7 @@ class PersonalTemplateRepository @Inject constructor(
     ): TemplateFolderEntity? {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return null
-        val dao = database.periodizationDao()
+        val dao = databaseHolder.get().periodizationDao()
         val existing = dao.getAllFolders()
         val entity = TemplateFolderEntity(
             uuid = UUID.randomUUID().toString(),
@@ -58,7 +58,7 @@ class PersonalTemplateRepository @Inject constructor(
     ): Boolean {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return false
-        val dao = database.periodizationDao()
+        val dao = databaseHolder.get().periodizationDao()
         val target = dao.getAllFolders().firstOrNull { it.id == folderId } ?: return false
         dao.upsertFolder(
             target.copy(
@@ -74,6 +74,7 @@ class PersonalTemplateRepository @Inject constructor(
         folderId: Long,
         nowEpochMs: Long = System.currentTimeMillis(),
     ) {
+        val database = databaseHolder.get()
         database.withTransaction {
             database.planDao().clearFolderFromPlans(folderId, nowEpochMs)
             database.periodizationDao().deleteFolderById(folderId)
@@ -86,7 +87,7 @@ class PersonalTemplateRepository @Inject constructor(
         colorHex: String,
         nowEpochMs: Long = System.currentTimeMillis(),
     ) {
-        database.planDao().updateOrganization(
+        databaseHolder.get().planDao().updateOrganization(
             planId = planId,
             folderId = folderId,
             colorHex = colorHex.trim(),
@@ -95,7 +96,7 @@ class PersonalTemplateRepository @Inject constructor(
     }
 
     suspend fun deleteCustomPlan(planId: Int) {
-        database.planDao().deleteCustomById(planId)
+        databaseHolder.get().planDao().deleteCustomById(planId)
     }
 
     /**
@@ -107,10 +108,12 @@ class PersonalTemplateRepository @Inject constructor(
         folderId: Long? = null,
         colorHex: String = TemplateColors.DEFAULT_HEX,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): TrainingPlanEntity? = database.withTransaction {
-        val sessionDao = database.workoutSessionDao()
-        val planDao = database.planDao()
-        val exerciseDao = database.exerciseDao()
+    ): TrainingPlanEntity? {
+        val database = databaseHolder.get()
+        return database.withTransaction {
+            val sessionDao = database.workoutSessionDao()
+            val planDao = database.planDao()
+            val exerciseDao = database.exerciseDao()
 
         val session = sessionDao.findSessionByUuid(sessionUuid) ?: return@withTransaction null
         val workoutExercises = sessionDao.getExercisesForSession(session.id)
@@ -166,7 +169,8 @@ class PersonalTemplateRepository @Inject constructor(
             colorHex = colorHex.trim().ifBlank { TemplateColors.DEFAULT_HEX },
             source = PlanFilter.SOURCE_TEMPLATE,
         )
-        planDao.upsert(entity)
-        entity
+            planDao.upsert(entity)
+            entity
+        }
     }
 }

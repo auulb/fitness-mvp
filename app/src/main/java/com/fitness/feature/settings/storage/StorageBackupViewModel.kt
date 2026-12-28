@@ -48,6 +48,7 @@ data class StorageBackupUiState(
     val preferences: AppPreferences = AppPreferences(),
     val isBusy: Boolean = false,
     val message: String? = null,
+    val requiresAppRefreshAfterRestore: Boolean = false,
 )
 
 @HiltViewModel
@@ -77,6 +78,10 @@ class StorageBackupViewModel @Inject constructor(
 
     fun clearMessage() {
         localState.value = localState.value.copy(message = null)
+    }
+
+    fun clearRestoreRefreshPrompt() {
+        localState.value = localState.value.copy(requiresAppRefreshAfterRestore = false)
     }
 
     fun dismissV2ImportDialog() {
@@ -160,7 +165,8 @@ class StorageBackupViewModel @Inject constructor(
             onSuccess = { res ->
                 refreshStorageReport()
                 loadExercises()
-                "整库 .db 恢复成功（${StoragePanelCalculator.formatBytes(res.bytesRestored)}，源版本 v${res.sourceSchemaVersion} → v${res.currentSchemaVersion}）"
+                localState.value = localState.value.copy(requiresAppRefreshAfterRestore = true)
+                "整库 .db 恢复成功（${StoragePanelCalculator.formatBytes(res.bytesRestored)}，源版本 v${res.sourceSchemaVersion} → v${res.currentSchemaVersion}），建议刷新界面重新绑定数据流"
             },
             onFailure = { it.message ?: "整库 .db 恢复失败" },
         )

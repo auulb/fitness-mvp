@@ -29,10 +29,11 @@ object WorkoutStatsCalculator {
         records: List<WorkoutRecordEntity>,
         nowEpochMs: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
     ): WorkoutStats {
         val today: LocalDate = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
         val recentWindowStart = today.minusDays(6)
-        val weekStart: LocalDate = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weekStart: LocalDate = today.with(TemporalAdjusters.previousOrSame(weekStartDay))
 
         val recordsByDate = records.groupBy { record ->
             Instant.ofEpochMilli(record.finishedAtEpochMs).atZone(zoneId).toLocalDate()

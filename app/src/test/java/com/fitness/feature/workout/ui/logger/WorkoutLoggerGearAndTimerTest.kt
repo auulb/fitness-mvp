@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.fitness.app.backup.LocalPreferencesStore
 import com.fitness.app.backup.RestTimerMode
 import com.fitness.app.backup.RestVolumeLevel
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.pr.PrSnapshotService
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.database.entity.WeightUnit
@@ -41,6 +43,7 @@ class WorkoutLoggerGearAndTimerTest {
     private lateinit var db: FitnessDatabase
     private lateinit var prefs: LocalPreferencesStore
     private lateinit var repo: WorkoutLoggerRepository
+    private lateinit var prService: PrSnapshotService
     private val zone = ZoneId.of("Asia/Shanghai")
     private val baseEpochMs = ZonedDateTime.of(2026, 12, 16, 18, 0, 0, 0, zone).toInstant().toEpochMilli()
     private val wallClock = Clock.fixed(Instant.ofEpochMilli(baseEpochMs), zone)
@@ -130,8 +133,10 @@ class WorkoutLoggerGearAndTimerTest {
             .setTransactionExecutor { it.run() }
             .build()
         db.exerciseDao().insertAll(listOf(bench, dbPress, machinePress, fly, squat))
+        val holder = DatabaseHolder(context) { db }
         prefs = LocalPreferencesStore(context)
-        repo = WorkoutLoggerRepository(db)
+        repo = WorkoutLoggerRepository(holder)
+        prService = PrSnapshotService(holder)
     }
 
     @After
@@ -140,7 +145,7 @@ class WorkoutLoggerGearAndTimerTest {
         Dispatchers.resetMain()
     }
 
-    private fun createVm() = WorkoutLoggerViewModel(repo, prefs, elapsedClock, wallClock)
+    private fun createVm() = WorkoutLoggerViewModel(repo, prefs, prService, elapsedClock, wallClock)
 
     @Test
     fun `gear menu exposes exact 8 required actions`() {

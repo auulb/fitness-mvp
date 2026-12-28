@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -51,6 +49,8 @@ import com.fitness.app.backup.AppPreferences
 import com.fitness.app.backup.LocalPreferencesStore
 import com.fitness.feature.body.BodyMetricsScreen
 import com.fitness.feature.diet.DietScreen
+import com.fitness.feature.history.HistoryRepository
+import com.fitness.feature.history.HistorySessionType
 import com.fitness.feature.settings.governance.DataGovernanceScreen
 import com.fitness.feature.home.HomeScreen
 import com.fitness.feature.home.adaptive.AdaptivePlanScreen
@@ -68,6 +68,7 @@ import com.fitness.feature.workout.ui.logger.WorkoutLoggerRepository
 import com.fitness.feature.workout.ui.logger.components.ActiveWorkoutBar
 import com.fitness.feature.workout.ui.session.WorkoutSessionScreen
 import com.fitness.feature.workout.ui.stats.StatsScreen
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 private fun NavHostController.switchBottomTab(route: String) {
@@ -84,6 +85,7 @@ fun FitnessApp(
     preferencesStore: LocalPreferencesStore? = null,
     activeWorkoutTracker: ActiveWorkoutTracker? = null,
     workoutLoggerRepository: WorkoutLoggerRepository? = null,
+    historyRepository: HistoryRepository? = null,
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -132,7 +134,9 @@ fun FitnessApp(
                                     launchSingleTop = true
                                 }
                             } else {
-                                showMessage("已定位草稿「${activeWorkout.title.ifBlank { "自由训练" }}」，请在计划或自由力量入口继续")
+                                navController.navigate(FitnessRoutes.workoutSession(0, 0)) {
+                                    launchSingleTop = true
+                                }
                             }
                         },
                         onConfirmDiscard = {
@@ -209,43 +213,14 @@ fun FitnessApp(
                 )
             }
             composable(FitnessRoutes.SETTINGS) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp)
-                            .clickable {
-                                navController.navigate(FitnessRoutes.DATA_GOVERNANCE) { launchSingleTop = true }
-                            },
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "数据导入与治理",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = "Hevy / Strong / 训记 CSV · 动作合并去重 · 健康校验重算",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                                )
-                            }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null)
-                        }
-                    }
-                    LocalSettingsScreen()
-                }
+                LocalSettingsScreen(
+                    onOpenDataGovernance = {
+                        navController.navigate(FitnessRoutes.DATA_GOVERNANCE) { launchSingleTop = true }
+                    },
+                    onOpenFreeWorkout = {
+                        navController.navigate(FitnessRoutes.workoutSession(0, 0)) { launchSingleTop = true }
+                    },
+                )
             }
             composable(
                 route = FitnessRoutes.PLAN_LIBRARY_PATTERN,
@@ -380,7 +355,7 @@ fun FitnessApp(
                                         navController.navigate(FitnessRoutes.planLibrary()) { launchSingleTop = true }
                                     }
                                     QuickStartAction.FREE_STRENGTH -> {
-                                        showMessage("自由力量记录页将在训练流升级阶段接入")
+                                        navController.navigate(FitnessRoutes.workoutSession(0, 0)) { launchSingleTop = true }
                                     }
                                     QuickStartAction.CARDIO -> {
                                         navController.navigate(FitnessRoutes.CARDIO_LOG) { launchSingleTop = true }
@@ -389,7 +364,21 @@ fun FitnessApp(
                                         navController.navigate(FitnessRoutes.HIIT_TIMER) { launchSingleTop = true }
                                     }
                                     QuickStartAction.REST_DAY -> {
-                                        showMessage("已标记休息日入口（将在日历阶段持久化）")
+                                        val repo = historyRepository
+                                        if (repo != null) {
+                                            scope.launch {
+                                                repo.addBackfillSession(
+                                                    date = LocalDate.now(),
+                                                    sessionType = HistorySessionType.REST,
+                                                    title = "休息日",
+                                                    durationMinutes = 0,
+                                                )
+                                                navController.switchBottomTab(FitnessRoutes.HISTORY)
+                                                snackbarHostState.showSnackbar("已记录今日休息日")
+                                            }
+                                        } else {
+                                            showMessage("休息日记录服务未初始化")
+                                        }
                                     }
                                     QuickStartAction.BODY_METRICS -> {
                                         navController.navigate(FitnessRoutes.BODY_METRICS) { launchSingleTop = true }

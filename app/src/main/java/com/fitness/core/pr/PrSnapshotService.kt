@@ -1,7 +1,7 @@
 package com.fitness.core.pr
 
 import androidx.room.withTransaction
-import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.ExercisePrSnapshotEntity
 import com.fitness.core.database.entity.MeasurementType
@@ -150,37 +150,43 @@ object PrSnapshotCalculator {
  */
 @Singleton
 class PrSnapshotService @Inject constructor(
-    private val database: FitnessDatabase,
+    private val databaseHolder: DatabaseHolder,
 ) {
     fun observeSnapshot(exerciseUuid: String): Flow<ExercisePrSnapshotEntity?> =
-        database.exercisePrDao().observeByExerciseUuid(exerciseUuid)
+        databaseHolder.get().exercisePrDao().observeByExerciseUuid(exerciseUuid)
 
     fun observeAllSnapshots(): Flow<List<ExercisePrSnapshotEntity>> =
-        database.exercisePrDao().observeAll()
+        databaseHolder.get().exercisePrDao().observeAll()
 
     suspend fun getAllSnapshots(): List<ExercisePrSnapshotEntity> =
-        database.exercisePrDao().getAll()
+        databaseHolder.get().exercisePrDao().getAll()
 
     /** 按动作 UUID 增量重算单个动作 PR 快照；若无有效完成记录则删除旧快照。 */
     suspend fun recomputeForExercise(
         exerciseUuid: String,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): ExercisePrSnapshotEntity? = database.withTransaction {
-        val exercise = database.exerciseDao().findByUuid(exerciseUuid)
-        if (exercise == null) {
-            database.exercisePrDao().deleteByExerciseUuid(exerciseUuid)
-            return@withTransaction null
+    ): ExercisePrSnapshotEntity? {
+        val db = databaseHolder.get()
+        return db.withTransaction {
+            val exercise = db.exerciseDao().findByUuid(exerciseUuid)
+            if (exercise == null) {
+                db.exercisePrDao().deleteByExerciseUuid(exerciseUuid)
+                return@withTransaction null
+            }
+            recomputeExerciseLocked(db, exercise, nowEpochMs)
         }
-        recomputeExerciseLocked(exercise, nowEpochMs)
     }
 
     /** 按动作 ID 增量重算单个动作 PR 快照。 */
     suspend fun recomputeForExerciseId(
         exerciseId: Int,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): ExercisePrSnapshotEntity? = database.withTransaction {
-        val exercise = database.exerciseDao().findById(exerciseId) ?: return@withTransaction null
-        recomputeExerciseLocked(exercise, nowEpochMs)
+    ): ExercisePrSnapshotEntity? {
+        val db = databaseHolder.get()
+        return db.withTransaction {
+            val exercise = db.exerciseDao().findById(exerciseId) ?: return@withTransaction null
+            recomputeExerciseLocked(db, exercise, nowEpochMs)
+        }
     }
 
     /** 批量增量重算多个动作 ID（如会话删除/复制/一键打勾后）。 */
@@ -189,11 +195,12 @@ class PrSnapshotService @Inject constructor(
         nowEpochMs: Long = System.currentTimeMillis(),
     ) {
         if (exerciseIds.isEmpty()) return
-        database.withTransaction {
-            val exerciseDao = database.exerciseDao()
+        val db = databaseHolder.get()
+        db.withTransaction {
+            val exerciseDao = db.exerciseDao()
             for (id in exerciseIds.distinct()) {
                 val exercise = exerciseDao.findById(id) ?: continue
-                recomputeExerciseLocked(exercise, nowEpochMs)
+                recomputeExerciseLocked(db, exercise, nowEpochMs)
             }
         }
     }
@@ -201,50 +208,54 @@ class PrSnapshotService @Inject constructor(
     /** 全量重建全部动作的 PR 快照，自动清理已失效/孤立快照。 */
     suspend fun recomputeAll(
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): List<ExercisePrSnapshotEntity> = database.withTransaction {
-        val prDao = database.exercisePrDao()
-        val exercisesById = database.exerciseDao().getAll().associateBy { it.id }
-        val completedSessions = prDao.getCompletedSessions().associateBy { it.id }
-        val allWorkoutExercises = prDao.getAllWorkoutExercises()
-            .filter { completedSessions.containsKey(it.sessionId) }
-        val bodyweightHistory = database.bodyMetricDao().getAllAscending()
-            .filter { BodyweightVolumeCalculator.isValidBodyweight(it.weightKg) }
+    ): List<ExercisePrSnapshotEntity> {
+        val db = databaseHolder.get()
+        return db.withTransaction {
+            val prDao = db.exercisePrDao()
+            val exercisesById = db.exerciseDao().getAll().associateBy { it.id }
+            val completedSessions = prDao.getCompletedSessions().associateBy { it.id }
+            val allWorkoutExercises = prDao.getAllWorkoutExercises()
+                .filter { completedSessions.containsKey(it.sessionId) }
+            val bodyweightHistory = db.bodyMetricDao().getAllAscending()
+                .filter { BodyweightVolumeCalculator.isValidBodyweight(it.weightKg) }
 
-        val setsByWeId = if (allWorkoutExercises.isEmpty()) {
-            emptyMap()
-        } else {
-            allWorkoutExercises.chunked(500).flatMap { chunk ->
-                prDao.getSetsByWorkoutExerciseIds(chunk.map { it.id })
-            }.groupBy { it.workoutExerciseId }
-        }
-
-        val aggregatesByExerciseId = mutableMapOf<Int, MutableList<SessionExerciseAggregate>>()
-        for (we in allWorkoutExercises) {
-            val session = completedSessions[we.sessionId] ?: continue
-            val sets = setsByWeId[we.id].orEmpty()
-            val dateMs = session.finishedAtEpochMs ?: session.startedAtEpochMs
-            val bwKg = latestBodyweightAtOrBefore(bodyweightHistory, dateMs)
-            val agg = PrSnapshotCalculator.aggregateSession(session, we, sets, bwKg)
-            aggregatesByExerciseId.getOrPut(we.exerciseId) { mutableListOf() }.add(agg)
-        }
-
-        val rebuilt = mutableListOf<ExercisePrSnapshotEntity>()
-        for ((exerciseId, aggregates) in aggregatesByExerciseId) {
-            val exercise = exercisesById[exerciseId] ?: continue
-            val snap = PrSnapshotCalculator.computeSnapshot(exercise, aggregates, nowEpochMs)
-            if (snap != null) {
-                rebuilt.add(snap)
+            val setsByWeId = if (allWorkoutExercises.isEmpty()) {
+                emptyMap()
+            } else {
+                allWorkoutExercises.chunked(500).flatMap { chunk ->
+                    prDao.getSetsByWorkoutExerciseIds(chunk.map { it.id })
+                }.groupBy { it.workoutExerciseId }
             }
-        }
 
-        prDao.deleteAll()
-        if (rebuilt.isNotEmpty()) {
-            prDao.upsertAll(rebuilt)
+            val aggregatesByExerciseId = mutableMapOf<Int, MutableList<SessionExerciseAggregate>>()
+            for (we in allWorkoutExercises) {
+                val session = completedSessions[we.sessionId] ?: continue
+                val sets = setsByWeId[we.id].orEmpty()
+                val dateMs = session.finishedAtEpochMs ?: session.startedAtEpochMs
+                val bwKg = latestBodyweightAtOrBefore(bodyweightHistory, dateMs)
+                val agg = PrSnapshotCalculator.aggregateSession(session, we, sets, bwKg)
+                aggregatesByExerciseId.getOrPut(we.exerciseId) { mutableListOf() }.add(agg)
+            }
+
+            val rebuilt = mutableListOf<ExercisePrSnapshotEntity>()
+            for ((exerciseId, aggregates) in aggregatesByExerciseId) {
+                val exercise = exercisesById[exerciseId] ?: continue
+                val snap = PrSnapshotCalculator.computeSnapshot(exercise, aggregates, nowEpochMs)
+                if (snap != null) {
+                    rebuilt.add(snap)
+                }
+            }
+
+            prDao.deleteAll()
+            if (rebuilt.isNotEmpty()) {
+                prDao.upsertAll(rebuilt)
+            }
+            rebuilt
         }
-        rebuilt
     }
 
     private suspend fun recomputeExerciseLocked(
+        database: com.fitness.core.database.FitnessDatabase,
         exercise: ExerciseEntity,
         nowEpochMs: Long,
     ): ExercisePrSnapshotEntity? {

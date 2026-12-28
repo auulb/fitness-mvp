@@ -54,6 +54,41 @@ class LocalPreferencesStoreAndThemeTest {
         assertFalse(prefs.dietEnabled)
         assertFalse(prefs.periodTrackingEnabled)
         assertTrue(prefs.injuryTags.isEmpty())
+        assertTrue(AppPreferences.DEFAULT_ANALYTICS_CARD_ORDER.contains("pr"))
+    }
+
+    @Test
+    fun `incrementWorkoutsSinceBackup triggers BackupReminderPolicy and resets cleanly`() {
+        store.update {
+            it.copy(
+                lastBackupEpochMs = 1_700_000_000_000L,
+                backupReminderDays = 30,
+                backupReminderWorkouts = 3,
+                workoutsSinceBackup = 0,
+            )
+        }
+        repeat(2) { store.incrementWorkoutsSinceBackup() }
+        assertEquals(2, store.preferences.value.workoutsSinceBackup)
+        assertFalse(
+            com.fitness.app.backup.storage.BackupReminderPolicy.evaluate(
+                store.preferences.value,
+                nowEpochMs = 1_700_000_000_000L + 60_000L,
+                completedSessionCount = 2,
+            ).shouldRemind,
+        )
+
+        store.incrementWorkoutsSinceBackup()
+        assertEquals(3, store.preferences.value.workoutsSinceBackup)
+        assertTrue(
+            com.fitness.app.backup.storage.BackupReminderPolicy.evaluate(
+                store.preferences.value,
+                nowEpochMs = 1_700_000_000_000L + 60_000L,
+                completedSessionCount = 3,
+            ).shouldRemind,
+        )
+
+        store.update { it.copy(workoutsSinceBackup = 0, lastBackupEpochMs = 1_700_000_120_000L) }
+        assertEquals(0, store.preferences.value.workoutsSinceBackup)
     }
 
     @Test

@@ -2,6 +2,9 @@ package com.fitness.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fitness.app.backup.AppPreferences
+import com.fitness.app.backup.LocalPreferencesStore
+import com.fitness.app.backup.WeekStartDay
 import com.fitness.core.database.dao.PlanDao
 import com.fitness.core.database.dao.SessionDraftDao
 import com.fitness.core.database.dao.WorkoutRecordDao
@@ -18,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.Clock
+import java.time.DayOfWeek
 import javax.inject.Inject
 
 data class HomeDraftSummary(
@@ -37,6 +41,7 @@ data class HomeUiState(
     val recommendedPlan: TrainingPlanEntity? = null,
     val recommendedPlans: List<TrainingPlanEntity> = emptyList(),
     val weekDots: List<Boolean> = List(7) { false },
+    val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     val weekCheckedCount: Int = 0,
     val totalWorkouts: Int = 0,
     val validUntilEpochMs: Long? = null,
@@ -58,19 +63,27 @@ class HomeViewModel @Inject constructor(
     private val entitlementProvider: EntitlementProvider,
     clock: Clock,
     private val entitlementCache: EntitlementCache? = null,
+    private val preferencesStore: LocalPreferencesStore? = null,
 ) : ViewModel() {
 
     private val validUntilFlow = entitlementCache?.snapshot?.map { it.validUntilEpochMs }
         ?: kotlinx.coroutines.flow.flowOf(null)
+    private val weekStartDayFlow = preferencesStore?.preferences?.map { it.weekStartDay }
+        ?: kotlinx.coroutines.flow.flowOf(WeekStartDay.MONDAY)
 
     val uiState: StateFlow<HomeUiState> = combine(
-        planDao.observeAll(),
-        workoutRecordDao.observeAll(),
-        sessionDraftDao.observeActiveDraft(),
+        combine(
+            planDao.observeAll(),
+            workoutRecordDao.observeAll(),
+            sessionDraftDao.observeActiveDraft(),
+        ) { plans, records, draft -> Triple(plans, records, draft) },
         entitlementProvider.observeTier(),
         validUntilFlow,
-    ) { plans, records, draft, tier, cachedValidUntil ->
-        val stats = WorkoutStatsCalculator.compute(records, clock.millis(), clock.zone)
+        weekStartDayFlow,
+    ) { data, tier, cachedValidUntil, weekStartDay ->
+        val (plans, records, draft) = data
+        val firstDay = if (weekStartDay == WeekStartDay.SUNDAY) DayOfWeek.SUNDAY else DayOfWeek.MONDAY
+        val stats = WorkoutStatsCalculator.compute(records, clock.millis(), clock.zone, firstDay)
         val draftSummary = draft?.let { toDraftSummary(it, plans) }
         val recommended = when {
             tier == Tier.FREE -> plans.filter { it.isFree }.take(4) + plans.filter { !it.isFree }.take(4)
@@ -95,6 +108,7 @@ class HomeViewModel @Inject constructor(
             recommendedPlan = todayPlan,
             recommendedPlans = recommended,
             weekDots = stats.weekDots,
+            weekStartDay = weekStartDay,
             weekCheckedCount = stats.weekDots.count { it },
             totalWorkouts = stats.totalCount,
             validUntilEpochMs = if (tier == Tier.FREE) null else cachedValidUntil,

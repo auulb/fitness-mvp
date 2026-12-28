@@ -15,6 +15,7 @@ import com.fitness.core.database.entity.SetSide
 import com.fitness.core.database.entity.SetType
 import com.fitness.core.database.entity.WeightUnit
 import com.fitness.core.database.entity.WorkoutSessionEntity
+import com.fitness.core.pr.PrSnapshotService
 import com.fitness.core.tools.PlateCalculator
 import com.fitness.feature.workout.timer.ElapsedClock
 import com.fitness.feature.workout.timer.RestTimerController
@@ -44,6 +45,7 @@ import kotlin.math.roundToInt
 class WorkoutLoggerViewModel @Inject constructor(
     private val repository: WorkoutLoggerRepository,
     private val preferencesStore: LocalPreferencesStore,
+    private val prSnapshotService: PrSnapshotService,
     private val elapsedClock: ElapsedClock,
     private val clock: Clock,
 ) : ViewModel() {
@@ -1035,13 +1037,19 @@ class WorkoutLoggerViewModel @Inject constructor(
             )
             _uiState.value = updated
             viewModelScope.launch {
-                repository.updateSessionTimestamps(
+                val updatedRow = repository.updateSessionTimestamps(
                     sessionUuid = updated.sessionUuid,
                     startedAtEpochMs = range.startedAtEpochMs,
                     finishedAtEpochMs = range.finishedAtEpochMs,
                     durationSec = range.durationSec,
                     updatedAtEpochMs = clock.millis(),
                 )
+                if (updatedRow && !updated.isDraft) {
+                    prSnapshotService.recomputeForExerciseIds(
+                        updated.exercises.map { it.exerciseId },
+                        clock.millis(),
+                    )
+                }
             }
         }
         return res
@@ -1070,6 +1078,11 @@ class WorkoutLoggerViewModel @Inject constructor(
         )
         persistJob?.cancel()
         val saved = repository.finalizeSession(entity, state.exercises)
+        prSnapshotService.recomputeForExerciseIds(
+            state.exercises.map { it.exerciseId },
+            nowMs,
+        )
+        preferencesStore.incrementWorkoutsSinceBackup()
         restTimer.skip()
         _uiState.value = state.copy(
             isDraft = false,
@@ -1097,6 +1110,12 @@ class WorkoutLoggerViewModel @Inject constructor(
         val state = _uiState.value
         persistJob?.cancel()
         val snapshot = repository.deleteSessionWithSnapshot(state.sessionUuid)
+        if (snapshot != null && !snapshot.session.isDraft) {
+            prSnapshotService.recomputeForExerciseIds(
+                snapshot.exercises.map { it.first.exerciseId },
+                clock.millis(),
+            )
+        }
         _uiState.value = state.copy(
             showDeleteSessionDialog = false,
             showExportSheet = false,
@@ -1111,6 +1130,12 @@ class WorkoutLoggerViewModel @Inject constructor(
         val state = _uiState.value
         val snapshot = state.lastDeletedSession ?: return
         repository.restoreSessionSnapshot(snapshot)
+        if (!snapshot.session.isDraft) {
+            prSnapshotService.recomputeForExerciseIds(
+                snapshot.exercises.map { it.first.exerciseId },
+                clock.millis(),
+            )
+        }
         _uiState.value = state.copy(
             isDeleted = false,
             lastDeletedSession = null,
@@ -1154,13 +1179,17 @@ class WorkoutLoggerViewModel @Inject constructor(
         return SingleSessionExporter.exportToMarkdown(session, state.exercises, state.userBodyweightKg, zoneId)
     }
 
-    /** 供旧版 WorkoutSessionViewModel 同步当前已勾组数与负重，确保打卡历史兼容。 */
-    fun toLegacySyncSummary(): List<Pair<Set<Int>, Double>> =
+    /** 供旧版 WorkoutSessionViewModel 按 exerciseId 匹配同步当前已勾组数与负重，确保打卡历史兼容。 */
+    fun toLegacySyncEntries(): List<Triple<Int, Set<Int>, Double>> =
         _uiState.value.exercises.map { ex ->
             val checkedIndices = ex.sets.filter { it.isDone }.map { it.setIndex }.toSet()
             val maxWeight = ex.sets.filter { it.isDone }.mapNotNull { it.weightKg }.maxOrNull() ?: 0.0
-            checkedIndices to maxWeight
+            Triple(ex.exerciseId, checkedIndices, maxWeight)
         }
+
+    /** 供旧版 WorkoutSessionViewModel 同步当前已勾组数与负重，确保打卡历史兼容。 */
+    fun toLegacySyncSummary(): List<Pair<Set<Int>, Double>> =
+        toLegacySyncEntries().map { (_, checked, maxWeight) -> checked to maxWeight }
 
     // ======================== 内部状态提交与实时草稿落库 ========================
 

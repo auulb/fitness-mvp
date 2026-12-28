@@ -13,6 +13,7 @@ import com.fitness.core.database.entity.WorkoutExerciseEntity
 import com.fitness.core.database.entity.WorkoutSessionEntity
 import com.fitness.core.database.entity.WorkoutSetEntity
 import com.fitness.core.database.seed.ExerciseSeedCallback
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.pr.PrSnapshotService
 import com.fitness.feature.workout.ui.ExerciseDetailViewModel
 import com.fitness.feature.workout.ui.detail.ExerciseChartRange
@@ -214,7 +215,7 @@ class ExerciseDetailViewModelTest {
         val we2 = sessionDao.insertWorkoutExercise(WorkoutExerciseEntity(uuid = "we-h2", sessionId = s2, exerciseId = ex.id, orderIndex = 0))
         sessionDao.insertSets(listOf(WorkoutSetEntity(uuid = "set-h2", workoutExerciseId = we2, setIndex = 0, weightKg = 100.0, reps = 10, isDone = true)))
 
-        PrSnapshotService(db).recomputeForExercise(ex.uuid)
+        PrSnapshotService(DatabaseHolder(context) { db }).recomputeForExercise(ex.uuid)
 
         val viewModel = ExerciseDetailViewModel(
             savedStateHandle = SavedStateHandle(mapOf("exerciseId" to ex.id)),

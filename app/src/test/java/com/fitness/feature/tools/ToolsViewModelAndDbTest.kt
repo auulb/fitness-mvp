@@ -115,8 +115,10 @@ class ToolsViewModelAndDbTest {
         assertEquals(listOf("波比跳", "开合跳"), vm.uiState.value.config.exercises)
 
         // Save completed session straight into workout_sessions history
+        assertEquals(0, prefsStore.readAppPreferences().workoutsSinceBackup)
         vm.saveCompletedSession(nowEpochMs = 1_700_000_500_000L)
         awaitUntil("hiit session saved") { db.workoutSessionDao().getAllSessions().size == 1 }
+        assertEquals(1, prefsStore.readAppPreferences().workoutsSinceBackup)
         val session = db.workoutSessionDao().getAllSessions().first()
         assertEquals("HIIT", session.sessionType)
         assertFalse(session.isDraft)
@@ -140,8 +142,10 @@ class ToolsViewModelAndDbTest {
             toolDao = db.toolDao(),
             workoutSessionDao = db.workoutSessionDao(),
             bodyMetricDao = db.bodyMetricDao(),
+            preferencesStore = prefsStore,
         )
         awaitUntil("latest bodyweight observed") { vm.uiState.value.latestBodyweightKg == 80.0 }
+        val beforeCount = prefsStore.readAppPreferences().workoutsSinceBackup
 
         vm.setMode(CardioMode.INTERVAL)
         vm.applyCustomActivity("楼梯间歇冲刺")
@@ -153,6 +157,7 @@ class ToolsViewModelAndDbTest {
         vm.saveCardioSession(nowEpochMs = 1_700_000_900_000L)
 
         awaitUntil("cardio session saved") { db.workoutSessionDao().getAllSessions().size == 1 }
+        assertEquals(beforeCount + 1, prefsStore.readAppPreferences().workoutsSinceBackup)
         val saved = db.workoutSessionDao().getAllSessions().first()
         assertEquals("CARDIO", saved.sessionType)
         assertEquals("INTERVAL", saved.cardioMode)

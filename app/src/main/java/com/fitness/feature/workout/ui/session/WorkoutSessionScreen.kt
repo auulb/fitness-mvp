@@ -132,8 +132,8 @@ fun WorkoutSessionScreen(
     }
 
     // 初始化 v0.04a 规范化跟练记录器（含历史灰字回填与单一实时草稿）
-    LaunchedEffect(state.isLoading, state.isLocked, state.exercises) {
-        if (!state.isLoading && !state.isLocked && state.exercises.isNotEmpty()) {
+    LaunchedEffect(state.isLoading, state.isLocked, state.planId, state.exercises) {
+        if (!state.isLoading && !state.isLocked && (state.planId == 0 || state.exercises.isNotEmpty())) {
             val seeds = state.exercises.map { item ->
                 LoggerExerciseSeed(
                     exerciseId = item.exerciseId,
@@ -151,10 +151,10 @@ fun WorkoutSessionScreen(
                 loggerViewModel.initializeIfNeeded(
                     planId = state.planId.takeIf { it > 0 },
                     dayIndex = state.dayIndex.takeIf { it > 0 },
-                    title = "${state.planName} · ${state.dayTitle}",
+                    title = if (state.planId == 0) "自由训练" else "${state.planName} · ${state.dayTitle}",
                     seeds = seeds,
                 )
-            } else {
+            } else if (state.planId > 0) {
                 loggerViewModel.syncExerciseSeedsFromDb(seeds)
             }
         }
@@ -510,14 +510,22 @@ fun WorkoutSessionScreen(
                 },
                 onFinishClicked = {
                     scope.launch {
-                        // 同步已勾组与负重回旧记录模型，兼容既有历史/连续打卡统计
-                        loggerViewModel.toLegacySyncSummary().forEachIndexed { exIdx, (checked, weight) ->
-                            val legacy = viewModel.uiState.value.exercises.getOrNull(exIdx)
-                            if (legacy != null) {
-                                viewModel.updateWeightKg(exIdx, weight)
-                                checked.forEach { setIdx ->
-                                    if (setIdx !in legacy.checkedSets && setIdx in 0 until legacy.targetSets) {
-                                        viewModel.toggleSet(exIdx, setIdx)
+                        // 按 exerciseId 匹配同步已勾组与负重回旧记录模型，避免增删/重排/替换导致位置错位
+                        val legacyExercises = viewModel.uiState.value.exercises
+                        if (legacyExercises.isNotEmpty()) {
+                            val matchedLegacyIndices = mutableSetOf<Int>()
+                            loggerViewModel.toLegacySyncEntries().forEach { (exerciseId, checked, weight) ->
+                                val legacyIdx = legacyExercises.indexOfFirstIndexed { idx, item ->
+                                    item.exerciseId == exerciseId && idx !in matchedLegacyIndices
+                                }
+                                if (legacyIdx >= 0) {
+                                    matchedLegacyIndices.add(legacyIdx)
+                                    val legacy = legacyExercises[legacyIdx]
+                                    viewModel.updateWeightKg(legacyIdx, weight)
+                                    checked.forEach { setIdx ->
+                                        if (setIdx !in legacy.checkedSets && setIdx in 0 until legacy.targetSets) {
+                                            viewModel.toggleSet(legacyIdx, setIdx)
+                                        }
                                     }
                                 }
                             }
@@ -563,4 +571,11 @@ internal fun formatDuration(totalSeconds: Int): String {
     val m = totalSeconds / 60
     val s = totalSeconds % 60
     return String.format(java.util.Locale.US, "%02d:%02d", m, s)
+}
+
+private inline fun <T> List<T>.indexOfFirstIndexed(predicate: (Int, T) -> Boolean): Int {
+    for (i in indices) {
+        if (predicate(i, this[i])) return i
+    }
+    return -1
 }

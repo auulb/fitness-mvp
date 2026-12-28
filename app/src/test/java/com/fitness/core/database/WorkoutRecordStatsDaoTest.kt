@@ -113,4 +113,19 @@ class WorkoutRecordStatsDaoTest {
         assertEquals(10, loaded.completedSets)
         assertEquals(1000.0, loaded.volumeKg, 0.001)
     }
+
+    @Test
+    fun `weekDots honors MONDAY vs SUNDAY weekStartDay`() = runTest {
+        val dao = db.workoutRecordDao()
+        // 2026-12-20 is Sunday; 2026-12-21 is Monday; 2026-12-24 is Thursday
+        dao.insert(record("sun", "2026-12-20T09:00:00"))
+        dao.insert(record("mon", "2026-12-21T09:00:00"))
+        val nowMs = ms("2026-12-24T12:00:00")
+
+        val mondayStart = WorkoutStatsCalculator.compute(dao.getAll(), nowMs, zone, java.time.DayOfWeek.MONDAY)
+        assertEquals(listOf(true, false, false, false, false, false, false), mondayStart.weekDots)
+
+        val sundayStart = WorkoutStatsCalculator.compute(dao.getAll(), nowMs, zone, java.time.DayOfWeek.SUNDAY)
+        assertEquals(listOf(true, true, false, false, false, false, false), sundayStart.weekDots)
+    }
 }

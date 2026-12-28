@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.app.backup.LocalPreferencesStore
 import com.fitness.core.ui.theme.FitnessTheme
+import com.fitness.feature.history.HistoryRepository
 import com.fitness.feature.workout.timer.ActiveWorkoutTracker
 import com.fitness.feature.workout.ui.logger.WorkoutLoggerRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -25,6 +26,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var workoutLoggerRepository: WorkoutLoggerRepository
 
+    @Inject
+    lateinit var historyRepository: HistoryRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -35,6 +39,7 @@ class MainActivity : ComponentActivity() {
                     preferencesStore = preferencesStore,
                     activeWorkoutTracker = activeWorkoutTracker,
                     workoutLoggerRepository = workoutLoggerRepository,
+                    historyRepository = historyRepository,
                 )
             }
         }

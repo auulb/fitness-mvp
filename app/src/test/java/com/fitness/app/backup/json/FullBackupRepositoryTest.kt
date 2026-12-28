@@ -462,7 +462,7 @@ class FullBackupRepositoryTest {
         }
 
         prefs.write(BackupPreferences(hideAnimations = true, buttonSize = "LARGE"))
-        val v1Json = BackupManager(db, prefs).exportJson(appVersion = "0.04", exportedAtEpochMs = now)
+        val v1Json = BackupManager(holder, prefs).exportJson(appVersion = "0.04", exportedAtEpochMs = now)
         assertTrue(v1Json.contains("\"schemaVersion\": 1"))
 
         // 模拟用户已有 v2 专属偏好，清空旧会话后用 v1 JSON 恢复
@@ -499,5 +499,33 @@ class FullBackupRepositoryTest {
         val result = repository.parseAndPreview(badJson)
         assertTrue(result.isFailure)
         assertFalse(result.exceptionOrNull()?.message.isNullOrBlank())
+    }
+
+    @Test
+    fun `workoutRecords_roundTripPreservesLegacyCompletionRecords`() = runTest {
+        val db = holder.get()
+        db.workoutRecordDao().insert(
+            com.fitness.core.database.entity.WorkoutRecordEntity(
+                clientUuid = "legacy-rec-1",
+                planSlug = "full_body",
+                durationSeconds = 1800,
+                completedSets = 12,
+                volumeKg = 3200.0,
+                finishedAtEpochMs = 1_735_000_000_000L,
+                bodyParts = "胸,背",
+            ),
+        )
+
+        val exported = repository.exportJson(appVersion = "0.04a", exportedAtEpochMs = 1_735_000_100_000L)
+        db.workoutRecordDao().deleteAll()
+        assertEquals(0, db.workoutRecordDao().count())
+
+        val (backup, _) = repository.parseAndPreview(exported).getOrThrow()
+        assertEquals(1, backup.workoutRecords.size)
+        repository.importBackup(backup, ImportMode.REPLACE)
+        val restored = db.workoutRecordDao().findByClientUuid("legacy-rec-1")
+        assertNotNull(restored)
+        assertEquals(3200.0, restored!!.volumeKg, 1e-4)
+        assertEquals("胸,背", restored.bodyParts)
     }
 }

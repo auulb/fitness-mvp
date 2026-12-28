@@ -2,6 +2,7 @@ package com.fitness.app
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,11 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.app.backup.ButtonSize
 import com.fitness.app.backup.CsvRange
 import com.fitness.app.backup.ImportMode
+import com.fitness.app.backup.PrefillMode
 import com.fitness.app.backup.WeekStartDay
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.ui.theme.ThemeMode
@@ -46,6 +52,8 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun LocalSettingsScreen(
+    onOpenDataGovernance: () -> Unit = {},
+    onOpenFreeWorkout: () -> Unit = {},
     viewModel: LocalSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -68,6 +76,38 @@ fun LocalSettingsScreen(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenDataGovernance),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "数据导入与治理",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Hevy / Strong / 训记 CSV · 动作合并去重 · 健康校验重算",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                    )
+                }
+                Icon(Icons.Filled.ChevronRight, contentDescription = null)
+            }
+        }
 
         state.message?.let { msg ->
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -162,6 +202,21 @@ fun LocalSettingsScreen(
                     }
                 }
 
+                Text("历史回填策略", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PrefillMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = prefs.prefillMode == mode,
+                            onClick = { viewModel.setPrefillMode(mode) },
+                            label = { Text(mode.displayName) },
+                        )
+                    }
+                }
+
+                PreferenceSwitchRow("复制每组历史备注", "新建训练回填历史数据时同时复制每组备注", prefs.copySetNotes, viewModel::setCopySetNotes)
                 PreferenceSwitchRow("大字版记录模式", "放大关键数值与操作按钮", prefs.bigTextMode, viewModel::setBigTextMode)
                 PreferenceSwitchRow("纯文本无图模式", "隐藏动作配图与动画，提升信息密度", prefs.hideImages, viewModel::setHideImages)
                 PreferenceSwitchRow("按钮振动反馈", "勾选组与计时操作时提供轻震动", prefs.vibrateOnButton, viewModel::setVibrateOnButton)
@@ -213,6 +268,9 @@ fun LocalSettingsScreen(
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onOpenFreeWorkout) {
+                            Text("继续训练")
+                        }
                         OutlinedButton(onClick = viewModel::discardActiveDraft) {
                             Text("放弃草稿")
                         }
@@ -222,8 +280,11 @@ fun LocalSettingsScreen(
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { viewModel.startFreeWorkoutDraft() }) {
-                            Text("创建自由训练草稿")
+                        OutlinedButton(onClick = {
+                            viewModel.startFreeWorkoutDraft()
+                            onOpenFreeWorkout()
+                        }) {
+                            Text("开始自由训练")
                         }
                         OutlinedButton(onClick = { showCreateExerciseDialog = true }) {
                             Text("新增自定义动作")

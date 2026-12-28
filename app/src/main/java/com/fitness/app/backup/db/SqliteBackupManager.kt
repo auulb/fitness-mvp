@@ -131,7 +131,7 @@ class SqliteBackupManager internal constructor(
                     deleteSidecarFiles(targetDbFile)
                     rollbackFile.copyTo(targetDbFile, overwrite = true)
                     val restored = databaseHolder.reopen()
-                    defaultSmokeCheck(restored)
+                    smokeCheck(restored)
                 }.exceptionOrNull()
                 val detail = if (rollbackError == null) {
                     "恢复失败，已自动回滚并保住原数据：${err.message}"
@@ -205,9 +205,9 @@ class SqliteBackupManager internal constructor(
 
     private fun replaceAtomically(source: File, target: File) {
         target.parentFile?.mkdirs()
-        if (target.exists() && !target.delete()) {
-            // 部分文件系统允许直接 renameTo 覆盖，先尝试 rename
-        }
+        if (source.renameTo(target)) return
+        // 非 POSIX 文件系统可能不允许 renameTo 覆盖已存在文件，仅在首次 rename 失败后退化替换
+        target.delete()
         if (!source.renameTo(target)) {
             source.copyTo(target, overwrite = true)
             source.delete()

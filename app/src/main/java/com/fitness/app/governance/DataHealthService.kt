@@ -1,7 +1,7 @@
 package com.fitness.app.governance
 
 import androidx.room.withTransaction
-import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.database.stats.BodyweightVolumeCalculator
 import com.fitness.core.pr.PrSnapshotService
@@ -100,10 +100,11 @@ data class CacheRebuildResult(
  */
 @Singleton
 class DataHealthService @Inject constructor(
-    private val database: FitnessDatabase,
+    private val databaseHolder: DatabaseHolder,
     private val prSnapshotService: PrSnapshotService,
 ) {
     suspend fun scan(): DataHealthReport {
+        val database = databaseHolder.get()
         val db = database.openHelper.readableDatabase
 
         // 1. 空完成会话（仅检查已完成的力量会话 STRENGTH，跳过草稿、REST、CARDIO、HIIT）
@@ -263,6 +264,7 @@ class DataHealthService @Inject constructor(
         var orphanExDeleted = 0
         var orphanSetsDeleted = 0
 
+        val database = databaseHolder.get()
         database.withTransaction {
             val writableDb = database.openHelper.writableDatabase
 
@@ -332,6 +334,7 @@ class DataHealthService @Inject constructor(
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): CacheRebuildResult {
         val rebuiltPrs = prSnapshotService.recomputeAll(nowEpochMs)
+        val database = databaseHolder.get()
 
         val prDao = database.exercisePrDao()
         val completedSessions = prDao.getCompletedSessions()

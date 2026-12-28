@@ -3,6 +3,7 @@ package com.fitness.feature.home.periodization
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.FitnessDatabase
 import com.fitness.feature.history.HistorySessionType
 import java.time.LocalDate
@@ -33,7 +34,7 @@ class PeriodizationRepositoryTest {
         db = Room.inMemoryDatabaseBuilder(context, FitnessDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repo = PeriodizationRepository(db)
+        repo = PeriodizationRepository(DatabaseHolder(context) { db })
     }
 
     @After

@@ -1,7 +1,7 @@
 package com.fitness.feature.workout.ui.logger
 
 import androidx.room.withTransaction
-import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.entity.WorkoutExerciseEntity
 import com.fitness.core.database.entity.WorkoutSessionEntity
 import com.fitness.core.database.entity.WorkoutSetEntity
@@ -16,28 +16,28 @@ import javax.inject.Singleton
  */
 @Singleton
 class WorkoutLoggerRepository @Inject constructor(
-    private val database: FitnessDatabase,
+    private val databaseHolder: DatabaseHolder,
 ) {
     suspend fun loadLastCompletedSets(exerciseId: Int): List<WorkoutSetEntity> =
-        database.workoutSessionDao().getLastCompletedSetsForExercise(exerciseId)
+        databaseHolder.get().workoutSessionDao().getLastCompletedSetsForExercise(exerciseId)
 
     suspend fun loadLatestBodyweightKg(): Double? =
-        database.bodyMetricDao().getLatestValidWeight()?.weightKg
+        databaseHolder.get().bodyMetricDao().getLatestValidWeight()?.weightKg
 
     suspend fun loadExerciseMetadata(exerciseIds: Set<Int>): Map<Int, com.fitness.core.database.entity.ExerciseEntity> {
         if (exerciseIds.isEmpty()) return emptyMap()
-        return database.exerciseDao().getAll().filter { it.id in exerciseIds }.associateBy { it.id }
+        return databaseHolder.get().exerciseDao().getAll().filter { it.id in exerciseIds }.associateBy { it.id }
     }
 
     suspend fun loadAllActiveExercises(): List<com.fitness.core.database.entity.ExerciseEntity> =
-        database.exerciseDao().getActiveExercises()
+        databaseHolder.get().exerciseDao().getActiveExercises()
 
     suspend fun loadExerciseById(exerciseId: Int): com.fitness.core.database.entity.ExerciseEntity? =
-        database.exerciseDao().findById(exerciseId)
+        databaseHolder.get().exerciseDao().findById(exerciseId)
 
     suspend fun loadExercisesByUuids(uuids: List<String>): List<com.fitness.core.database.entity.ExerciseEntity> {
         if (uuids.isEmpty()) return emptyList()
-        val byUuid = database.exerciseDao().getActiveExercises().associateBy { it.uuid }
+        val byUuid = databaseHolder.get().exerciseDao().getActiveExercises().associateBy { it.uuid }
         return uuids.mapNotNull { byUuid[it] }
     }
 
@@ -46,7 +46,7 @@ class WorkoutLoggerRepository @Inject constructor(
         restSeconds: Int,
         updatedAtEpochMs: Long,
     ) {
-        val dao = database.exerciseDao()
+        val dao = databaseHolder.get().exerciseDao()
         val existing = dao.findById(exerciseId) ?: return
         dao.updateConfig(
             id = existing.id,
@@ -60,11 +60,11 @@ class WorkoutLoggerRepository @Inject constructor(
     }
 
     suspend fun deleteAllDrafts() {
-        database.workoutSessionDao().deleteAllDrafts()
+        databaseHolder.get().workoutSessionDao().deleteAllDrafts()
     }
 
     suspend fun loadActiveDraftSnapshot(): DeletedSessionSnapshot? {
-        val sessionDao = database.workoutSessionDao()
+        val sessionDao = databaseHolder.get().workoutSessionDao()
         val draft = sessionDao.getActiveDraft() ?: return null
         val exercises = sessionDao.getExercisesForSession(draft.id)
         val pairs = exercises.map { we -> we to sessionDao.getSetsForExercise(we.id) }
@@ -74,70 +74,76 @@ class WorkoutLoggerRepository @Inject constructor(
     suspend fun persistDraft(
         session: WorkoutSessionEntity,
         blocks: List<LoggerExerciseBlock>,
-    ): Long = database.withTransaction {
-        val sessionDao = database.workoutSessionDao()
-        sessionDao.deleteAllDrafts()
-        val sessionId = sessionDao.insertSession(session.copy(id = 0L, isDraft = true))
-        blocks.forEachIndexed { orderIdx, block ->
-            val weId = sessionDao.insertWorkoutExercise(
-                WorkoutExerciseEntity(
-                    uuid = block.uuid,
-                    sessionId = sessionId,
-                    exerciseId = block.exerciseId,
-                    orderIndex = orderIdx,
-                    unit = block.unit.name,
-                    measurementType = block.measurementType.name,
-                    restSec = block.restSeconds,
-                    supersetGroup = block.supersetGroup,
-                    updatedAtEpochMs = session.updatedAtEpochMs,
-                ),
-            )
-            val setEntities = block.sets.map { row ->
-                row.toEntity(workoutExerciseId = weId, updatedAtEpochMs = session.updatedAtEpochMs)
+    ): Long {
+        val database = databaseHolder.get()
+        return database.withTransaction {
+            val sessionDao = database.workoutSessionDao()
+            sessionDao.deleteAllDrafts()
+            val sessionId = sessionDao.insertSession(session.copy(id = 0L, isDraft = true))
+            blocks.forEachIndexed { orderIdx, block ->
+                val weId = sessionDao.insertWorkoutExercise(
+                    WorkoutExerciseEntity(
+                        uuid = block.uuid,
+                        sessionId = sessionId,
+                        exerciseId = block.exerciseId,
+                        orderIndex = orderIdx,
+                        unit = block.unit.name,
+                        measurementType = block.measurementType.name,
+                        restSec = block.restSeconds,
+                        supersetGroup = block.supersetGroup,
+                        updatedAtEpochMs = session.updatedAtEpochMs,
+                    ),
+                )
+                val setEntities = block.sets.map { row ->
+                    row.toEntity(workoutExerciseId = weId, updatedAtEpochMs = session.updatedAtEpochMs)
+                }
+                if (setEntities.isNotEmpty()) {
+                    sessionDao.insertSets(setEntities)
+                }
             }
-            if (setEntities.isNotEmpty()) {
-                sessionDao.insertSets(setEntities)
-            }
+            sessionId
         }
-        sessionId
     }
 
     suspend fun finalizeSession(
         session: WorkoutSessionEntity,
         blocks: List<LoggerExerciseBlock>,
-    ): WorkoutSessionEntity = database.withTransaction {
-        val sessionDao = database.workoutSessionDao()
-        sessionDao.deleteSessionByUuid(session.uuid)
-        sessionDao.deleteAllDrafts()
-        val completed = session.copy(id = 0L, isDraft = false)
-        val sessionId = sessionDao.insertSession(completed)
-        blocks.forEachIndexed { orderIdx, block ->
-            val weId = sessionDao.insertWorkoutExercise(
-                WorkoutExerciseEntity(
-                    uuid = block.uuid,
-                    sessionId = sessionId,
-                    exerciseId = block.exerciseId,
-                    orderIndex = orderIdx,
-                    unit = block.unit.name,
-                    measurementType = block.measurementType.name,
-                    restSec = block.restSeconds,
-                    supersetGroup = block.supersetGroup,
-                    updatedAtEpochMs = completed.updatedAtEpochMs,
-                ),
-            )
-            val persistedRows = block.sets
-                .filter { it.isDone || it.weightKg != null || it.reps != null }
-                .mapIndexed { idx, row ->
-                    row.copy(setIndex = idx).toEntity(
-                        workoutExerciseId = weId,
+    ): WorkoutSessionEntity {
+        val database = databaseHolder.get()
+        return database.withTransaction {
+            val sessionDao = database.workoutSessionDao()
+            sessionDao.deleteSessionByUuid(session.uuid)
+            sessionDao.deleteAllDrafts()
+            val completed = session.copy(id = 0L, isDraft = false)
+            val sessionId = sessionDao.insertSession(completed)
+            blocks.forEachIndexed { orderIdx, block ->
+                val weId = sessionDao.insertWorkoutExercise(
+                    WorkoutExerciseEntity(
+                        uuid = block.uuid,
+                        sessionId = sessionId,
+                        exerciseId = block.exerciseId,
+                        orderIndex = orderIdx,
+                        unit = block.unit.name,
+                        measurementType = block.measurementType.name,
+                        restSec = block.restSeconds,
+                        supersetGroup = block.supersetGroup,
                         updatedAtEpochMs = completed.updatedAtEpochMs,
-                    )
+                    ),
+                )
+                val persistedRows = block.sets
+                    .filter { it.isDone || it.weightKg != null || it.reps != null }
+                    .mapIndexed { idx, row ->
+                        row.copy(setIndex = idx).toEntity(
+                            workoutExerciseId = weId,
+                            updatedAtEpochMs = completed.updatedAtEpochMs,
+                        )
+                    }
+                if (persistedRows.isNotEmpty()) {
+                    sessionDao.insertSets(persistedRows)
                 }
-            if (persistedRows.isNotEmpty()) {
-                sessionDao.insertSets(persistedRows)
             }
+            completed.copy(id = sessionId)
         }
-        completed.copy(id = sessionId)
     }
 
     suspend fun updateSessionTimestamps(
@@ -146,22 +152,26 @@ class WorkoutLoggerRepository @Inject constructor(
         finishedAtEpochMs: Long?,
         durationSec: Int,
         updatedAtEpochMs: Long,
-    ): Boolean = database.withTransaction {
-        val sessionDao = database.workoutSessionDao()
-        val existing = sessionDao.findSessionByUuid(sessionUuid) ?: return@withTransaction false
-        sessionDao.updateSession(
-            existing.copy(
-                startedAtEpochMs = startedAtEpochMs,
-                finishedAtEpochMs = finishedAtEpochMs,
-                durationSec = durationSec,
-                updatedAtEpochMs = updatedAtEpochMs,
-            ),
-        )
-        true
+    ): Boolean {
+        val database = databaseHolder.get()
+        return database.withTransaction {
+            val sessionDao = database.workoutSessionDao()
+            val existing = sessionDao.findSessionByUuid(sessionUuid) ?: return@withTransaction false
+            sessionDao.updateSession(
+                existing.copy(
+                    startedAtEpochMs = startedAtEpochMs,
+                    finishedAtEpochMs = finishedAtEpochMs,
+                    durationSec = durationSec,
+                    updatedAtEpochMs = updatedAtEpochMs,
+                ),
+            )
+            true
+        }
     }
 
-    suspend fun deleteSessionWithSnapshot(sessionUuid: String): DeletedSessionSnapshot? =
-        database.withTransaction {
+    suspend fun deleteSessionWithSnapshot(sessionUuid: String): DeletedSessionSnapshot? {
+        val database = databaseHolder.get()
+        return database.withTransaction {
             val sessionDao = database.workoutSessionDao()
             val existing = sessionDao.findSessionByUuid(sessionUuid) ?: return@withTransaction null
             val exercises = sessionDao.getExercisesForSession(existing.id)
@@ -169,9 +179,11 @@ class WorkoutLoggerRepository @Inject constructor(
             sessionDao.deleteSessionByUuid(sessionUuid)
             DeletedSessionSnapshot(existing, pairs)
         }
+    }
 
-    suspend fun restoreSessionSnapshot(snapshot: DeletedSessionSnapshot): Long =
-        database.withTransaction {
+    suspend fun restoreSessionSnapshot(snapshot: DeletedSessionSnapshot): Long {
+        val database = databaseHolder.get()
+        return database.withTransaction {
             val sessionDao = database.workoutSessionDao()
             if (snapshot.session.isDraft) {
                 sessionDao.deleteAllDrafts()
@@ -187,4 +199,5 @@ class WorkoutLoggerRepository @Inject constructor(
             }
             sessionId
         }
+    }
 }

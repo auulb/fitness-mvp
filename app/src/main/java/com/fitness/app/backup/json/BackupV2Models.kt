@@ -42,6 +42,7 @@ data class FitnessBackupV2(
     val customFoods: List<BackupCustomFood> = emptyList(),
     val waterLogs: List<BackupWaterLog> = emptyList(),
     val carbCycleTemplates: List<BackupCarbCycleTemplate> = emptyList(),
+    val workoutRecords: List<BackupWorkoutRecord> = emptyList(),
     val preferences: BackupPreferencesV2 = BackupPreferencesV2(),
 ) {
     companion object {
@@ -360,6 +361,21 @@ data class BackupCarbCycleTemplate(
     val caloriesKcal: Int = 0,
     val isActive: Boolean = false,
     val updatedAtEpochMs: Long = 0L,
+)
+
+@Serializable
+data class BackupWorkoutRecord(
+    val clientUuid: String,
+    val planSlug: String,
+    val durationSeconds: Int,
+    val completedSets: Int,
+    val volumeKg: Double,
+    val finishedAtEpochMs: Long,
+    val uploadedToCloud: Boolean = false,
+    val bodyParts: String = "",
+    val isSynced: Boolean = false,
+    val planUuid: String? = null,
+    val dayIndex: Int? = null,
 )
 
 @Serializable
