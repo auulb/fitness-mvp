@@ -67,6 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitness.feature.home.plan.SaveSessionAsTemplateDialog
+import com.fitness.feature.home.plan.TemplateColors
+import com.fitness.feature.home.plan.TemplateOrganizationViewModel
 import com.fitness.feature.workout.ui.detail.formatWeight
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -88,8 +91,10 @@ fun HistoryScreen(
     onStartCardio: ((LocalDate) -> Unit)? = null,
     onSaveAsTemplate: ((sessionUuid: String) -> Unit)? = null,
     viewModel: HistoryViewModel = hiltViewModel(),
+    templateViewModel: TemplateOrganizationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val templateState by templateViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -99,11 +104,18 @@ fun HistoryScreen(
         viewModel.clearFeedback()
     }
 
+    LaunchedEffect(templateState.feedbackMessage) {
+        val msg = templateState.feedbackMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        templateViewModel.clearFeedback()
+    }
+
     var showBackfillDialog by remember { mutableStateOf<HistorySessionType?>(null) }
     var noteEditingSession by remember { mutableStateOf<DaySessionDetail?>(null) }
     var copyTargetSession by remember { mutableStateOf<DaySessionDetail?>(null) }
     var moveTargetSession by remember { mutableStateOf<DaySessionDetail?>(null) }
     var deleteConfirmSession by remember { mutableStateOf<DaySessionDetail?>(null) }
+    var saveTemplateTarget by remember { mutableStateOf<DaySessionDetail?>(null) }
 
     Box(
         modifier = modifier
@@ -224,9 +236,7 @@ fun HistoryScreen(
                             if (onSaveAsTemplate != null) {
                                 onSaveAsTemplate(detail.session.uuid)
                             } else {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("「存为模板」将在模板体系阶段（Ticket 07）接入")
-                                }
+                                saveTemplateTarget = detail
                             }
                         },
                         onDelete = { deleteConfirmSession = detail },
@@ -293,6 +303,25 @@ fun HistoryScreen(
             onConfirm = { picked ->
                 viewModel.moveSessionToDate(target.session.uuid, picked)
                 moveTargetSession = null
+            },
+        )
+    }
+
+    // 存为模板弹窗
+    saveTemplateTarget?.let { target ->
+        SaveSessionAsTemplateDialog(
+            defaultName = target.session.title.ifBlank { "${target.sessionType.displayName}模板" },
+            folders = templateState.folders,
+            initialColorHex = target.planColorHex?.ifBlank { TemplateColors.DEFAULT_HEX } ?: TemplateColors.DEFAULT_HEX,
+            onDismiss = { saveTemplateTarget = null },
+            onConfirm = { name, folderId, colorHex ->
+                templateViewModel.saveSessionAsTemplate(
+                    sessionUuid = target.session.uuid,
+                    templateName = name,
+                    folderId = folderId,
+                    colorHex = colorHex,
+                )
+                saveTemplateTarget = null
             },
         )
     }

@@ -111,6 +111,7 @@ fun WorkoutLoggerView(
     onExitAfterFinish: () -> Unit,
     onExitAfterDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    onSaveAsTemplate: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -224,6 +225,7 @@ fun WorkoutLoggerView(
                 viewModel.dismissExportSheet()
                 onExitAfterFinish()
             },
+            onSaveAsTemplate = onSaveAsTemplate,
         )
     }
 
@@ -279,6 +281,7 @@ fun WorkoutLoggerView(
         AlternativeSwapSheet(
             exerciseName = exName,
             alternatives = alts,
+            injuryTags = state.injuryTags,
             onSwapTo = { alt ->
                 feedback()
                 viewModel.replaceExerciseWith(exIdx, alt)

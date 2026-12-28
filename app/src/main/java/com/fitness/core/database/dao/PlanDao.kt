@@ -33,6 +33,15 @@ interface PlanDao {
     @Query("DELETE FROM training_plans WHERE is_custom = 1")
     suspend fun deleteAllCustom()
 
+    @Query("DELETE FROM training_plans WHERE id = :planId AND is_custom = 1")
+    suspend fun deleteCustomById(planId: Int)
+
+    @Query("UPDATE training_plans SET folder_id = :folderId, color_hex = :colorHex, updated_at = :updatedAt WHERE id = :planId")
+    suspend fun updateOrganization(planId: Int, folderId: Long?, colorHex: String, updatedAt: Long)
+
+    @Query("UPDATE training_plans SET folder_id = NULL, updated_at = :updatedAt WHERE folder_id = :folderId")
+    suspend fun clearFolderFromPlans(folderId: Long, updatedAt: Long)
+
     @Query("SELECT * FROM training_plans ORDER BY id ASC")
     fun observeAll(): Flow<List<TrainingPlanEntity>>
 

@@ -1,6 +1,7 @@
 package com.fitness.feature.workout.ui.logger
 
 import com.fitness.app.backup.ButtonSize
+import com.fitness.app.backup.InjuryTag
 import com.fitness.app.backup.InputColumnOrder
 import com.fitness.app.backup.PrefillMode
 import com.fitness.app.backup.RestTimerMode
@@ -217,6 +218,7 @@ data class LoggerUiState(
     val restAutoStart: Boolean = true,
     val restAdjustUpdatesDefault: Boolean = false,
     val restVolumeLevel: RestVolumeLevel = RestVolumeLevel.MEDIUM,
+    val injuryTags: Set<InjuryTag> = emptySet(),
 ) {
     val currentExercise: LoggerExerciseBlock? get() = exercises.getOrNull(currentExerciseIndex)
     val currentSet: LoggerSetRow? get() = currentExercise?.sets?.getOrNull(selectedSetIndex)

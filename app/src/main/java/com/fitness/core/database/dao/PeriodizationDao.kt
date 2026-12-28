@@ -52,6 +52,9 @@ interface PeriodizationDao {
     @Query("UPDATE periodization_schedules SET postpone_offset_days = postpone_offset_days + 1, updated_at = :updatedAt WHERE id = :id")
     suspend fun postponeScheduleByOneDay(id: Long, updatedAt: Long)
 
+    @Query("UPDATE periodization_schedules SET postpone_offset_days = :offset, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateSchedulePostponeOffset(id: Long, offset: Int, updatedAt: Long)
+
     @Query("DELETE FROM periodization_schedules WHERE id = :id")
     suspend fun deleteScheduleById(id: Long)
 
@@ -64,6 +67,12 @@ interface PeriodizationDao {
 
     @Query("SELECT * FROM exercise_preset_packs ORDER BY is_builtin DESC, id ASC")
     suspend fun getAllPresetPacks(): List<ExercisePresetPackEntity>
+
+    @Query("SELECT * FROM exercise_preset_packs WHERE uuid = :uuid LIMIT 1")
+    suspend fun findPresetPackByUuid(uuid: String): ExercisePresetPackEntity?
+
+    @Query("SELECT * FROM exercise_preset_packs WHERE is_warmup_pool = :isWarmup ORDER BY is_builtin DESC, id ASC")
+    fun observePresetPacksByWarmup(isWarmup: Boolean): Flow<List<ExercisePresetPackEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPresetPack(pack: ExercisePresetPackEntity): Long

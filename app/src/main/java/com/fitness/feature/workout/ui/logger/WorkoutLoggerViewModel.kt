@@ -84,6 +84,7 @@ class WorkoutLoggerViewModel @Inject constructor(
             restAutoStart = prefs.restAutoStart,
             restAdjustUpdatesDefault = prefs.restAdjustUpdatesDefault,
             restVolumeLevel = prefs.restVolumeLevel,
+            injuryTags = prefs.injuryTags,
         )
 
     fun initializeIfNeeded(

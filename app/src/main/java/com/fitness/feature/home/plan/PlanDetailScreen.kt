@@ -3,6 +3,7 @@ package com.fitness.feature.home.plan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,13 +11,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,15 +32,21 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitness.core.database.plan.PlanFilter
 
 @Composable
 fun PlanDetailScreen(
@@ -44,8 +55,12 @@ fun PlanDetailScreen(
     onShowPaywall: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlanDetailViewModel = hiltViewModel(),
+    templateViewModel: TemplateOrganizationViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val templateState by templateViewModel.uiState.collectAsStateWithLifecycle()
+    var showOrgDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -88,17 +103,43 @@ fun PlanDetailScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
-                Text("计划详情", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("计划详情", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                val activePlan = state.plan
+                if (activePlan != null) {
+                    IconButton(onClick = { showOrgDialog = true }) {
+                        Icon(Icons.Filled.Palette, contentDescription = "设置分组与颜色")
+                    }
+                    if (activePlan.isCustom) {
+                        IconButton(onClick = { showDeleteDialog = true }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "删除模板", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
             }
 
             val plan = state.plan
             if (plan != null) {
-                Text(plan.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (plan.colorHex.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(TemplateColors.parseOrFallback(plan.colorHex, MaterialTheme.colorScheme.primary)),
+                        )
+                    }
+                    Text(plan.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TagChip(plan.goal, MaterialTheme.colorScheme.primary)
-                    TagChip(plan.location)
+                    TagChip(PlanFilter.equipmentLabelForLocation(plan.location).second)
                     TagChip(plan.difficulty)
-                    if (!plan.isFree) TagChip("PRO", MaterialTheme.colorScheme.secondary)
+                    val sourceLabel = when (PlanFilter.resolveSource(plan)) {
+                        PlanFilter.SOURCE_TEMPLATE -> "个人模板"
+                        PlanFilter.SOURCE_GENERATED -> "本地智能生成"
+                        else -> "内置计划"
+                    }
+                    TagChip(sourceLabel, MaterialTheme.colorScheme.secondary)
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -120,9 +161,6 @@ fun PlanDetailScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(day.title, fontWeight = FontWeight.SemiBold)
-                                    if (day.isLockedForTier) {
-                                        Icon(Icons.Filled.Lock, contentDescription = "已锁定", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.height(16.dp))
-                                    }
                                 }
                                 Icon(
                                     if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
@@ -138,7 +176,7 @@ fun PlanDetailScreen(
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Button(onClick = { viewModel.onDayCtaClick(day.dayIndex) }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (day.isLockedForTier) "升级解锁此训练日" else "开始 ${day.title} 跟练")
+                                    Text("开始 ${day.title} 跟练")
                                 }
                             }
                         }
@@ -147,6 +185,45 @@ fun PlanDetailScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
         }
+    }
+
+    val planForDialog = state.plan
+    if (showOrgDialog && planForDialog != null) {
+        SaveSessionAsTemplateDialog(
+            title = "设置分组与颜色标签",
+            defaultName = planForDialog.name,
+            folders = templateState.folders,
+            initialFolderId = planForDialog.folderId,
+            initialColorHex = planForDialog.colorHex.ifBlank { TemplateColors.DEFAULT_HEX },
+            confirmLabel = "保存",
+            onDismiss = { showOrgDialog = false },
+            onConfirm = { _, folderId, colorHex ->
+                templateViewModel.assignPlanOrganization(planForDialog.id, folderId, colorHex)
+                showOrgDialog = false
+            },
+        )
+    }
+
+    if (showDeleteDialog && planForDialog != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("删除「${planForDialog.name}」？", fontWeight = FontWeight.Bold) },
+            text = { Text("删除后将从个人计划库移除，不影响已记录的历史训练。") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        templateViewModel.deleteCustomPlan(planForDialog.id)
+                        showDeleteDialog = false
+                        onBack()
+                    },
+                ) {
+                    Text("确认删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("取消") }
+            },
+        )
     }
 }
 
