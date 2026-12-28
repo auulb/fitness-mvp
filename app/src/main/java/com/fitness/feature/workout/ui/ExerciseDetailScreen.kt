@@ -62,9 +62,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.feature.workout.ui.components.ExerciseLottie
-import com.fitness.feature.workout.ui.detail.ExerciseChartsPlaceholder
+import com.fitness.feature.workout.ui.detail.ExerciseChartRange
+import com.fitness.feature.workout.ui.detail.ExerciseChartsTab
 import com.fitness.feature.workout.ui.detail.ExerciseDetailTab
-import com.fitness.feature.workout.ui.detail.ExerciseHistoryPlaceholder
+import com.fitness.feature.workout.ui.detail.ExerciseHistoryTab
 import com.fitness.feature.workout.ui.library.ExerciseConfigInput
 import com.fitness.feature.workout.ui.library.ExerciseEditDialog
 import com.fitness.feature.workout.ui.library.configSummaryText
@@ -72,7 +73,8 @@ import com.fitness.feature.workout.ui.library.configSummaryText
 /**
  * 动作详情页：内联「要点 / 历史 / 图表」三合一页签。
  * - 「要点」页将个人「置顶备注」永远置于官方示范动画与官方分步要领（均默认折叠）之上；
- * - 「历史」「图表」提供主题化占位槽供 Ticket 06 接入 PR 高亮历史与纯 Canvas 4 趋势图。
+ * - 「历史」页展示历次明细并基于预计算 PR 快照高亮里程碑（尊重 showPrBadges 开关）；
+ * - 「图表」页展示 3 项 PR 纪录 KPI 卡 + 4 张纯 Compose Canvas 趋势图。
  */
 @Composable
 fun ExerciseDetailScreen(
@@ -96,6 +98,7 @@ fun ExerciseDetailScreen(
         onBack = onBack,
         onUpgradeClick = onUpgradeClick,
         onSelectTab = viewModel::selectTab,
+        onSelectChartRange = viewModel::selectChartRange,
         onToggleOfficialDemo = viewModel::toggleOfficialDemo,
         onToggleOfficialCues = viewModel::toggleOfficialCues,
         onTogglePin = viewModel::togglePin,
@@ -112,6 +115,7 @@ private fun ExerciseDetailContent(
     onBack: () -> Unit,
     onUpgradeClick: () -> Unit,
     onSelectTab: (ExerciseDetailTab) -> Unit,
+    onSelectChartRange: (ExerciseChartRange) -> Unit,
     onToggleOfficialDemo: () -> Unit,
     onToggleOfficialCues: () -> Unit,
     onTogglePin: () -> Unit,
@@ -227,10 +231,19 @@ private fun ExerciseDetailContent(
                                 )
                             }
                             ExerciseDetailTab.HISTORY -> {
-                                ExerciseHistoryPlaceholder(exerciseName = exercise.nameZh)
+                                ExerciseHistoryTab(
+                                    exerciseName = exercise.nameZh,
+                                    entries = uiState.historyEntries,
+                                    showPrBadges = uiState.showPrBadges,
+                                )
                             }
                             ExerciseDetailTab.CHARTS -> {
-                                ExerciseChartsPlaceholder(exerciseName = exercise.nameZh)
+                                ExerciseChartsTab(
+                                    snapshot = uiState.prSnapshot,
+                                    chartsData = uiState.chartsData,
+                                    selectedRange = uiState.selectedChartRange,
+                                    onSelectRange = onSelectChartRange,
+                                )
                             }
                         }
                     }

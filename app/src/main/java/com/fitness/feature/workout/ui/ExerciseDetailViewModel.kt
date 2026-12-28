@@ -4,19 +4,35 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitness.app.backup.LocalPreferencesStore
+import com.fitness.core.database.dao.BodyMetricDao
 import com.fitness.core.database.dao.ExerciseDao
+import com.fitness.core.database.dao.ExercisePrDao
 import com.fitness.core.database.entitlement.EntitlementProvider
 import com.fitness.core.database.entitlement.Tier
+import com.fitness.core.database.entity.BodyMetricEntity
 import com.fitness.core.database.entity.ExerciseEntity
+import com.fitness.core.database.entity.ExercisePrSnapshotEntity
+import com.fitness.core.database.stats.BodyweightVolumeCalculator
+import com.fitness.core.pr.PrSnapshotCalculator
+import com.fitness.core.pr.SessionExerciseAggregate
+import com.fitness.feature.workout.ui.detail.ExerciseChartRange
+import com.fitness.feature.workout.ui.detail.ExerciseChartsData
 import com.fitness.feature.workout.ui.detail.ExerciseDetailTab
+import com.fitness.feature.workout.ui.detail.ExerciseHistoryCalculator
+import com.fitness.feature.workout.ui.detail.ExerciseHistoryEntry
 import com.fitness.feature.workout.ui.library.ExerciseConfigInput
 import com.fitness.feature.workout.ui.library.validateExerciseConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,22 +53,42 @@ data class ExerciseDetailUiState(
     val officialCuesExpanded: Boolean = false,
     val hideImages: Boolean = false,
     val hideAnimations: Boolean = false,
+    val showPrBadges: Boolean = true,
+    val prSnapshot: ExercisePrSnapshotEntity? = null,
+    val historyEntries: List<ExerciseHistoryEntry> = emptyList(),
+    val selectedChartRange: ExerciseChartRange = ExerciseChartRange.ALL,
+    val chartsData: ExerciseChartsData = ExerciseChartsData(
+        range = ExerciseChartRange.ALL,
+        volumeSeries = emptyList(),
+        setsSeries = emptyList(),
+        maxWeightSeries = emptyList(),
+        e1rmSeries = emptyList(),
+    ),
     val feedbackMessage: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ExerciseDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val exerciseDao: ExerciseDao,
     entitlementProvider: EntitlementProvider,
     preferencesStore: LocalPreferencesStore,
+    private val exercisePrDao: ExercisePrDao,
+    private val bodyMetricDao: BodyMetricDao,
 ) : ViewModel() {
 
     private data class DetailLocalState(
         val selectedTab: ExerciseDetailTab = ExerciseDetailTab.CUES,
         val officialDemoExpanded: Boolean = false,
         val officialCuesExpanded: Boolean = false,
+        val selectedChartRange: ExerciseChartRange = ExerciseChartRange.ALL,
         val feedbackMessage: String? = null,
+    )
+
+    private data class HistoryPayload(
+        val snapshot: ExercisePrSnapshotEntity?,
+        val aggregates: List<SessionExerciseAggregate>,
     )
 
     private val exerciseId: Int = savedStateHandle.get<Int>(ARG_EXERCISE_ID)
@@ -61,12 +97,60 @@ class ExerciseDetailViewModel @Inject constructor(
 
     private val localState = MutableStateFlow(DetailLocalState())
 
+    private val exerciseFlow = exerciseDao.observeById(exerciseId)
+
+    private val snapshotFlow = exerciseFlow.flatMapLatest { ex ->
+        if (ex == null) flowOf(null) else exercisePrDao.observeByExerciseUuid(ex.uuid)
+    }
+
+    private val aggregatesFlow = combine(
+        exercisePrDao.observeCompletedSessions(),
+        exercisePrDao.observeWorkoutExercisesByExerciseId(exerciseId),
+        exercisePrDao.observeAllWorkoutSets(),
+        bodyMetricDao.observeAll(),
+    ) { sessions, workoutExercises, allSets, metrics ->
+        val sessionMap = sessions.associateBy { it.id }
+        val setsByWeId = allSets.groupBy { it.workoutExerciseId }
+        val validMetrics = metrics
+            .filter { BodyweightVolumeCalculator.isValidBodyweight(it.weightKg) }
+            .sortedBy { it.recordedAtEpochMs }
+
+        workoutExercises.mapNotNull { we ->
+            val session = sessionMap[we.sessionId] ?: return@mapNotNull null
+            val dateMs = session.finishedAtEpochMs ?: session.startedAtEpochMs
+            val bwKg = latestBodyweightAtOrBefore(validMetrics, dateMs)
+            PrSnapshotCalculator.aggregateSession(
+                session = session,
+                workoutExercise = we,
+                sets = setsByWeId[we.id].orEmpty(),
+                bodyweightKg = bwKg,
+            )
+        }
+    }
+
+    private val historyPayloadFlow = combine(snapshotFlow, aggregatesFlow) { snap, aggs ->
+        HistoryPayload(snapshot = snap, aggregates = aggs)
+    }
+
     val uiState: StateFlow<ExerciseDetailUiState> = combine(
-        exerciseDao.observeById(exerciseId),
+        exerciseFlow,
         entitlementProvider.observeTier(),
         preferencesStore.preferences,
         localState,
-    ) { exercise, tier, prefs, local ->
+        historyPayloadFlow,
+    ) { exercise, tier, prefs, local, history ->
+        val currentYear = LocalDate.now(ZoneId.systemDefault()).year
+        val historyEntries = ExerciseHistoryCalculator.buildHistoryEntries(
+            aggregates = history.aggregates,
+            snapshot = history.snapshot,
+            showPrBadges = prefs.showPrBadges,
+        )
+        val chartsData = ExerciseHistoryCalculator.buildChartsData(
+            aggregates = history.aggregates,
+            range = local.selectedChartRange,
+            currentYear = currentYear,
+        )
+
         if (exercise == null) {
             ExerciseDetailUiState(
                 tier = tier,
@@ -78,6 +162,11 @@ class ExerciseDetailViewModel @Inject constructor(
                 officialCuesExpanded = local.officialCuesExpanded,
                 hideImages = prefs.hideImages,
                 hideAnimations = prefs.hideAnimations,
+                showPrBadges = prefs.showPrBadges,
+                prSnapshot = null,
+                historyEntries = emptyList(),
+                selectedChartRange = local.selectedChartRange,
+                chartsData = chartsData,
                 feedbackMessage = local.feedbackMessage,
             )
         } else {
@@ -97,6 +186,11 @@ class ExerciseDetailViewModel @Inject constructor(
                 officialCuesExpanded = local.officialCuesExpanded,
                 hideImages = prefs.hideImages,
                 hideAnimations = prefs.hideAnimations,
+                showPrBadges = prefs.showPrBadges,
+                prSnapshot = history.snapshot,
+                historyEntries = historyEntries,
+                selectedChartRange = local.selectedChartRange,
+                chartsData = chartsData,
                 feedbackMessage = local.feedbackMessage,
             )
         }
@@ -109,6 +203,15 @@ class ExerciseDetailViewModel @Inject constructor(
     fun selectTab(tab: ExerciseDetailTab) {
         localState.update { it.copy(selectedTab = tab) }
     }
+
+    fun selectChartRange(range: ExerciseChartRange) {
+        localState.update { it.copy(selectedChartRange = range) }
+    }
+
+    private fun latestBodyweightAtOrBefore(
+        ascendingMetrics: List<BodyMetricEntity>,
+        atEpochMs: Long,
+    ): Double? = ascendingMetrics.lastOrNull { it.recordedAtEpochMs <= atEpochMs }?.weightKg
 
     fun toggleOfficialDemo() {
         localState.update { it.copy(officialDemoExpanded = !it.officialDemoExpanded) }
