@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.fitness.core.database.entity.CarbCycleTemplateEntity
 import com.fitness.core.database.entity.CustomFoodEntity
 import com.fitness.core.database.entity.DietEntryEntity
@@ -57,6 +58,9 @@ interface DietDao {
     @Query("DELETE FROM water_logs WHERE id = :id")
     suspend fun deleteWaterLogById(id: Long)
 
+    @Query("DELETE FROM water_logs WHERE date_epoch_day = :dateEpochDay")
+    suspend fun deleteWaterLogsForDay(dateEpochDay: Long)
+
     @Query("DELETE FROM water_logs")
     suspend fun deleteAllWaterLogs()
 
@@ -72,6 +76,27 @@ interface DietDao {
 
     @Query("UPDATE carb_cycle_templates SET is_active = 0")
     suspend fun deactivateAllCarbCycleTemplates()
+
+    @Query("UPDATE carb_cycle_templates SET is_active = 1, updated_at = :updatedAtEpochMs WHERE id = :id")
+    suspend fun activateCarbCycleTemplateById(id: Long, updatedAtEpochMs: Long)
+
+    @Transaction
+    suspend fun applyCarbCycleTemplateInTransaction(templateId: Long, updatedAtEpochMs: Long) {
+        deactivateAllCarbCycleTemplates()
+        activateCarbCycleTemplateById(templateId, updatedAtEpochMs)
+    }
+
+    @Transaction
+    suspend fun upsertCarbCycleTemplatesInTransaction(templates: List<CarbCycleTemplateEntity>) {
+        templates.forEach { upsertCarbCycleTemplate(it) }
+    }
+
+    @Transaction
+    suspend fun seedDefaultCarbCycleTemplatesIfEmpty(templates: List<CarbCycleTemplateEntity>) {
+        if (getAllCarbCycleTemplates().isEmpty()) {
+            templates.forEach { upsertCarbCycleTemplate(it) }
+        }
+    }
 
     @Query("DELETE FROM carb_cycle_templates WHERE id = :id")
     suspend fun deleteCarbCycleTemplateById(id: Long)
