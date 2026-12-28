@@ -46,6 +46,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fitness.app.backup.AppPreferences
 import com.fitness.app.backup.LocalPreferencesStore
+import com.fitness.feature.body.BodyMetricsScreen
 import com.fitness.feature.home.HomeScreen
 import com.fitness.feature.home.adaptive.AdaptivePlanScreen
 import com.fitness.feature.home.plan.PlanDetailScreen
@@ -225,6 +226,11 @@ fun FitnessApp(
                     onBack = { navController.popBackStack() },
                 )
             }
+            composable(FitnessRoutes.BODY_METRICS) {
+                BodyMetricsScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
     }
 
@@ -268,7 +274,7 @@ fun FitnessApp(
                                         showMessage("已标记休息日入口（将在日历阶段持久化）")
                                     }
                                     QuickStartAction.BODY_METRICS -> {
-                                        showMessage("身体数据模块将在后续阶段接入")
+                                        navController.navigate(FitnessRoutes.BODY_METRICS) { launchSingleTop = true }
                                     }
                                     QuickStartAction.DIET -> {
                                         showMessage("极简饮食模块将在后续阶段接入")

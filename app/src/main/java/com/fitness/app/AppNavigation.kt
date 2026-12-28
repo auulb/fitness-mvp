@@ -16,6 +16,7 @@ object FitnessRoutes {
 
     const val PLAN_LIBRARY = "plan_library"
     const val ADAPTIVE_PLAN = "adaptive_plan"
+    const val BODY_METRICS = "body_metrics"
 
     const val ARG_GOAL = "goal"
     const val PLAN_LIBRARY_PATTERN = "$PLAN_LIBRARY?$ARG_GOAL={$ARG_GOAL}"
