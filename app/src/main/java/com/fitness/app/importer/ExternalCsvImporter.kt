@@ -1,7 +1,7 @@
 package com.fitness.app.importer
 
 import androidx.room.withTransaction
-import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.database.entity.WorkoutExerciseEntity
@@ -24,16 +24,17 @@ import javax.inject.Singleton
  */
 @Singleton
 class ExternalCsvImporter @Inject constructor(
-    private val database: FitnessDatabase,
+    private val databaseHolder: DatabaseHolder,
     private val prSnapshotService: PrSnapshotService,
 ) {
     suspend fun preview(
         rawCsv: String,
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): Result<ExternalCsvPreview> = runCatching {
+        val db = databaseHolder.get()
         val parsed = CsvAdapterRegistry.parseAuto(rawCsv, zoneId).getOrThrow()
-        val allExercises = database.exerciseDao().getAll()
-        val existingSessionUuids = database.workoutSessionDao()
+        val allExercises = db.exerciseDao().getAll()
+        val existingSessionUuids = db.workoutSessionDao()
             .getAllSessions()
             .map { it.uuid }
             .toSet()
@@ -88,6 +89,7 @@ class ExternalCsvImporter @Inject constructor(
         var workoutExercisesInserted = 0
         var setsInserted = 0
 
+        val database = databaseHolder.get()
         database.withTransaction {
             val exerciseDao = database.exerciseDao()
             val sessionDao = database.workoutSessionDao()

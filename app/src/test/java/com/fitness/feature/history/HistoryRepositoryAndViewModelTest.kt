@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.fitness.app.backup.LocalPreferencesStore
 import com.fitness.app.backup.WeekStartDay
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.FitnessDatabase
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.MeasurementType
@@ -78,8 +79,9 @@ class HistoryRepositoryAndViewModelTest {
         db = Room.inMemoryDatabaseBuilder(context, FitnessDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        prService = PrSnapshotService(db)
-        repository = HistoryRepository(db, prService)
+        val holder = DatabaseHolder(context) { db }
+        prService = PrSnapshotService(holder)
+        repository = HistoryRepository(holder, prService)
         prefsStore = LocalPreferencesStore(context)
         runBlocking {
             db.exerciseDao().upsert(bench)

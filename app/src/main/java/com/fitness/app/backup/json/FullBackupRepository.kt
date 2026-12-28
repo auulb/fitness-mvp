@@ -26,6 +26,7 @@ import com.fitness.core.database.entity.TrainingMemoEntity
 import com.fitness.core.database.entity.TrainingPlanEntity
 import com.fitness.core.database.entity.WaterLogEntity
 import com.fitness.core.database.entity.WorkoutExerciseEntity
+import com.fitness.core.database.entity.WorkoutRecordEntity
 import com.fitness.core.database.entity.WorkoutSessionEntity
 import com.fitness.core.database.entity.WorkoutSetEntity
 import javax.inject.Inject
@@ -305,6 +306,22 @@ class FullBackupRepository @Inject constructor(
             )
         }
 
+        val workoutRecords = db.workoutRecordDao().getAll().map { r ->
+            BackupWorkoutRecord(
+                clientUuid = r.clientUuid,
+                planSlug = r.planSlug,
+                durationSeconds = r.durationSeconds,
+                completedSets = r.completedSets,
+                volumeKg = r.volumeKg,
+                finishedAtEpochMs = r.finishedAtEpochMs,
+                uploadedToCloud = r.uploadedToCloud,
+                bodyParts = r.bodyParts,
+                isSynced = r.isSynced,
+                planUuid = r.planId?.let { planUuidById[it] },
+                dayIndex = r.dayIndex,
+            )
+        }
+
         val backup = FitnessBackupV2(
             schemaVersion = FitnessBackupV2.CURRENT_SCHEMA_VERSION,
             exportedAt = exportedAtEpochMs,
@@ -325,6 +342,7 @@ class FullBackupRepository @Inject constructor(
             customFoods = customFoods,
             waterLogs = waterLogs,
             carbCycleTemplates = carbCycleTemplates,
+            workoutRecords = workoutRecords,
             preferences = BackupPreferencesV2.fromAppPreferences(preferencesStore.readAppPreferences()),
         )
         return json.encodeToString(FitnessBackupV2.serializer(), backup)
@@ -344,7 +362,7 @@ class FullBackupRepository @Inject constructor(
             }
             FitnessBackupV1.CURRENT_SCHEMA_VERSION -> {
                 // 复用既有 v1 BackupManager 校验与解析逻辑
-                val v1Manager = BackupManager(databaseHolder.get(), preferencesStore)
+                val v1Manager = BackupManager(databaseHolder, preferencesStore)
                 val (v1, _) = v1Manager.parseAndPreview(rawJson).getOrThrow()
                 upgradeV1ToV2(v1)
             }
@@ -416,8 +434,10 @@ class FullBackupRepository @Inject constructor(
             val toolDao = db.toolDao()
             val bodyDao = db.bodyMetricDao()
             val dietDao = db.dietDao()
+            val recordDao = db.workoutRecordDao()
 
             if (mode == ImportMode.REPLACE) {
+                recordDao.deleteAll()
                 prDao.deleteAll()
                 sessionDao.deleteAllSessions()
                 supersetDao.deleteAllGroups()
@@ -881,6 +901,26 @@ class FullBackupRepository @Inject constructor(
                 )
                 carbCycleTemplatesUpserted++
             }
+
+            // 14. 兼容旧版打卡完成页记录（workout_records，schema v2 可选默认空列表）
+            if (backup.workoutRecords.isNotEmpty()) {
+                val recordsToInsert = backup.workoutRecords.map { r ->
+                    WorkoutRecordEntity(
+                        clientUuid = r.clientUuid,
+                        planSlug = r.planSlug,
+                        durationSeconds = r.durationSeconds,
+                        completedSets = r.completedSets,
+                        volumeKg = r.volumeKg,
+                        finishedAtEpochMs = r.finishedAtEpochMs,
+                        uploadedToCloud = r.uploadedToCloud,
+                        bodyParts = r.bodyParts,
+                        isSynced = r.isSynced,
+                        planId = r.planUuid?.let { planIdByUuid[it] },
+                        dayIndex = r.dayIndex,
+                    )
+                }
+                recordDao.insertAllIgnore(recordsToInsert)
+            }
         }
 
         // 仅在事务提交成功后写入偏好；v1 备份仅覆盖其原有的 6 项字段以保留 v2 新设置
@@ -998,6 +1038,9 @@ class FullBackupRepository @Inject constructor(
         }
         if (backup.carbCycleTemplates.any { it.uuid.isBlank() || it.name.isBlank() }) {
             throw IllegalArgumentException("碳循环模板存在空 uuid 或空名称")
+        }
+        if (backup.workoutRecords.any { it.clientUuid.isBlank() }) {
+            throw IllegalArgumentException("旧版打卡记录存在空 clientUuid")
         }
     }
 }

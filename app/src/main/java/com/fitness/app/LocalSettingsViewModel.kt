@@ -13,6 +13,7 @@ import com.fitness.app.backup.CustomWorkoutRepository
 import com.fitness.app.backup.FitnessBackupV1
 import com.fitness.app.backup.ImportMode
 import com.fitness.app.backup.LocalPreferencesStore
+import com.fitness.app.backup.PrefillMode
 import com.fitness.app.backup.WeekStartDay
 import com.fitness.core.database.dao.ExerciseDao
 import com.fitness.core.database.entity.MeasurementType
@@ -87,6 +88,14 @@ class LocalSettingsViewModel @Inject constructor(
 
     fun setWeekStartDay(day: WeekStartDay) {
         preferencesStore.update { it.copy(weekStartDay = day) }
+    }
+
+    fun setPrefillMode(mode: PrefillMode) {
+        preferencesStore.update { it.copy(prefillMode = mode) }
+    }
+
+    fun setCopySetNotes(enabled: Boolean) {
+        preferencesStore.update { it.copy(copySetNotes = enabled) }
     }
 
     fun setBigTextMode(enabled: Boolean) {
@@ -236,7 +245,7 @@ class LocalSettingsViewModel @Inject constructor(
     fun startFreeWorkoutDraft(title: String = "自由训练") {
         viewModelScope.launch {
             customWorkoutRepository.createFreeWorkoutDraft(title)
-            localState.value = localState.value.copy(message = "已创建自由训练草稿（PR3 将接入完整定制键盘跟练页）")
+            localState.value = localState.value.copy(message = "已创建自由训练草稿，点击「继续训练」即可进入跟练页")
         }
     }
 

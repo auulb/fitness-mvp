@@ -1,7 +1,7 @@
 package com.fitness.app.governance
 
 import androidx.room.withTransaction
-import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.entity.ExercisePrSnapshotEntity
 import com.fitness.core.database.entity.PlanDay
 import com.fitness.core.database.entity.SupersetGroupItemEntity
@@ -42,7 +42,7 @@ data class ExerciseMergeResult(
  */
 @Singleton
 class ExerciseMergeService @Inject constructor(
-    private val database: FitnessDatabase,
+    private val databaseHolder: DatabaseHolder,
     private val prSnapshotService: PrSnapshotService,
     private val hiitExerciseListStore: HiitExerciseListStore,
 ) {
@@ -70,6 +70,7 @@ class ExerciseMergeService @Inject constructor(
         var presetPacksUpdated = 0
         var hiitTemplatesUpdated = 0
 
+        val database = databaseHolder.get()
         database.withTransaction {
             val exerciseDao = database.exerciseDao()
             val source = exerciseDao.findByUuid(sourceUuid)

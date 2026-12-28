@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.fitness.app.backup.WeekStartDay
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.FitnessDatabase
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.MeasurementType
@@ -41,7 +42,7 @@ class PersonalTemplateRepositoryTest {
         db = Room.inMemoryDatabaseBuilder(context, FitnessDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repo = PersonalTemplateRepository(db)
+        repo = PersonalTemplateRepository(DatabaseHolder(context) { db })
         runBlocking {
             db.exerciseDao().upsert(
                 ExerciseEntity(

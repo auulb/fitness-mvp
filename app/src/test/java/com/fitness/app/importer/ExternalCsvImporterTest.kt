@@ -3,6 +3,7 @@ package com.fitness.app.importer
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.FitnessDatabase
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.MeasurementType
@@ -78,8 +79,9 @@ class ExternalCsvImporterTest {
         db = Room.inMemoryDatabaseBuilder(context, FitnessDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        prService = PrSnapshotService(db)
-        importer = ExternalCsvImporter(db, prService)
+        val holder = DatabaseHolder(context) { db }
+        prService = PrSnapshotService(holder)
+        importer = ExternalCsvImporter(holder, prService)
         runBlocking {
             db.exerciseDao().insertAll(listOf(bench, squat))
         }

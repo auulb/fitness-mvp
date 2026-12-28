@@ -2,6 +2,7 @@ package com.fitness.feature.tools.cardio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fitness.app.backup.LocalPreferencesStore
 import com.fitness.core.database.dao.BodyMetricDao
 import com.fitness.core.database.dao.ToolDao
 import com.fitness.core.database.dao.WorkoutSessionDao
@@ -58,6 +59,7 @@ class CardioViewModel @Inject constructor(
     private val toolDao: ToolDao,
     private val workoutSessionDao: WorkoutSessionDao,
     private val bodyMetricDao: BodyMetricDao,
+    private val preferencesStore: LocalPreferencesStore,
 ) : ViewModel() {
 
     private val formState = MutableStateFlow(CardioFormState())
@@ -207,6 +209,7 @@ class CardioViewModel @Inject constructor(
         )
         viewModelScope.launch {
             workoutSessionDao.insertSession(session)
+            preferencesStore.incrementWorkoutsSinceBackup()
             formState.value = formState.value.copy(
                 savedSuccessCount = formState.value.savedSuccessCount + 1,
                 message = "已保存有氧记录「$activity」（${estimate.caloriesKcal} kcal 本地估算）",

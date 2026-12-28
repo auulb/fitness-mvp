@@ -262,6 +262,7 @@ class HiitViewModel @Inject constructor(
         )
         viewModelScope.launch {
             workoutSessionDao.insertSession(session)
+            preferencesStore.incrementWorkoutsSinceBackup()
             localState.value = localState.value.copy(
                 hasSavedCurrentRun = true,
                 message = "已将 HIIT 训练写入历史记录（约 $kcal kcal 本地估算）",

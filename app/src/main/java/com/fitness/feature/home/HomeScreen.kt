@@ -54,6 +54,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.app.AppNavigationSpec
 import com.fitness.app.OverflowToolAction
+import com.fitness.app.backup.WeekStartDay
 import com.fitness.core.database.entity.TrainingPlanEntity
 import com.fitness.core.database.plan.PlanFilter
 import com.fitness.feature.home.adaptive.AdaptivePlanEntryCard
@@ -263,7 +264,7 @@ fun HomeScreen(
                     Text("本周打卡 · 已练 ${state.weekCheckedCount} 天", fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = onNavigateToStats) { Text("查看统计") }
                 }
-                WeekDotsRow(state.weekDots)
+                WeekDotsRow(state.weekDots, state.weekStartDay)
             }
         }
 
@@ -397,8 +398,15 @@ fun HomeScreen(
 }
 
 @Composable
-fun WeekDotsRow(weekDots: List<Boolean>) {
-    val labels = listOf("一", "二", "三", "四", "五", "六", "日")
+fun WeekDotsRow(
+    weekDots: List<Boolean>,
+    weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+) {
+    val labels = if (weekStartDay == WeekStartDay.SUNDAY) {
+        listOf("日", "一", "二", "三", "四", "五", "六")
+    } else {
+        listOf("一", "二", "三", "四", "五", "六", "日")
+    }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         labels.forEachIndexed { index, label ->
             val checked = weekDots.getOrElse(index) { false }

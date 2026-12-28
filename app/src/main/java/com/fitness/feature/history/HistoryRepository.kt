@@ -1,7 +1,7 @@
 package com.fitness.feature.history
 
 import androidx.room.withTransaction
-import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.ExercisePrSnapshotEntity
 import com.fitness.core.database.entity.TrainingPlanEntity
@@ -22,26 +22,26 @@ import kotlinx.coroutines.flow.Flow
  */
 @Singleton
 class HistoryRepository @Inject constructor(
-    private val database: FitnessDatabase,
+    private val databaseHolder: DatabaseHolder,
     private val prSnapshotService: PrSnapshotService,
 ) {
     fun observeCompletedSessions(): Flow<List<WorkoutSessionEntity>> =
-        database.exercisePrDao().observeCompletedSessions()
+        databaseHolder.get().exercisePrDao().observeCompletedSessions()
 
     fun observeAllWorkoutExercises(): Flow<List<WorkoutExerciseEntity>> =
-        database.exercisePrDao().observeAllWorkoutExercises()
+        databaseHolder.get().exercisePrDao().observeAllWorkoutExercises()
 
     fun observeAllWorkoutSets(): Flow<List<WorkoutSetEntity>> =
-        database.exercisePrDao().observeAllWorkoutSets()
+        databaseHolder.get().exercisePrDao().observeAllWorkoutSets()
 
     fun observeExercises(): Flow<List<ExerciseEntity>> =
-        database.exerciseDao().observeAll()
+        databaseHolder.get().exerciseDao().observeAll()
 
     fun observePlans(): Flow<List<TrainingPlanEntity>> =
-        database.planDao().observeAll()
+        databaseHolder.get().planDao().observeAll()
 
     fun observePrSnapshots(): Flow<List<ExercisePrSnapshotEntity>> =
-        database.exercisePrDao().observeAll()
+        databaseHolder.get().exercisePrDao().observeAll()
 
     /**
      * 一键打勾：将指定日期内全部已完成会话的所有组标记为 `is_done = true`，
@@ -54,6 +54,7 @@ class HistoryRepository @Inject constructor(
     ): Int {
         val affectedExerciseIds = mutableSetOf<Int>()
         var updatedCount = 0
+        val database = databaseHolder.get()
 
         database.withTransaction {
             val prDao = database.exercisePrDao()
@@ -84,6 +85,7 @@ class HistoryRepository @Inject constructor(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): WorkoutSessionEntity? {
         val affectedExerciseIds = mutableSetOf<Int>()
+        val database = databaseHolder.get()
         val copied: WorkoutSessionEntity? = database.withTransaction {
             val sessionDao = database.workoutSessionDao()
             val source = sessionDao.findSessionByUuid(sessionUuid) ?: return@withTransaction null
@@ -140,6 +142,7 @@ class HistoryRepository @Inject constructor(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): Boolean {
         val affectedExerciseIds = mutableSetOf<Int>()
+        val database = databaseHolder.get()
         val moved = database.withTransaction {
             val sessionDao = database.workoutSessionDao()
             val existing = sessionDao.findSessionByUuid(sessionUuid) ?: return@withTransaction false
@@ -162,11 +165,14 @@ class HistoryRepository @Inject constructor(
         sessionUuid: String,
         note: String,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): Boolean = database.withTransaction {
-        val sessionDao = database.workoutSessionDao()
-        val existing = sessionDao.findSessionByUuid(sessionUuid) ?: return@withTransaction false
-        sessionDao.updateSession(existing.copy(note = note.trim(), updatedAtEpochMs = nowEpochMs))
-        true
+    ): Boolean {
+        val database = databaseHolder.get()
+        return database.withTransaction {
+            val sessionDao = database.workoutSessionDao()
+            val existing = sessionDao.findSessionByUuid(sessionUuid) ?: return@withTransaction false
+            sessionDao.updateSession(existing.copy(note = note.trim(), updatedAtEpochMs = nowEpochMs))
+            true
+        }
     }
 
     /** 新增补录记录（力量 / 有氧 / HIIT / 休息日），直接标记为已完成（非草稿）。 */
@@ -190,6 +196,7 @@ class HistoryRepository @Inject constructor(
         }
         val startMs = date.atTime(LocalTime.of(18, 0)).atZone(zoneId).toInstant().toEpochMilli()
         val finishedMs = startMs + safeDurationSec * 1000L
+        val database = databaseHolder.get()
         val estimatedKcal = HistoryCalendarCalculator.estimateLocalCaloriesKcal(
             sessionType = sessionType,
             durationSec = safeDurationSec,
@@ -222,6 +229,7 @@ class HistoryRepository @Inject constructor(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): Boolean {
         val affectedExerciseIds = mutableSetOf<Int>()
+        val database = databaseHolder.get()
         val deleted = database.withTransaction {
             val sessionDao = database.workoutSessionDao()
             val existing = sessionDao.findSessionByUuid(sessionUuid) ?: return@withTransaction false

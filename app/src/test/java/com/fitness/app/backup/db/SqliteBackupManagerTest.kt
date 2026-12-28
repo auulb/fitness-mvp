@@ -195,11 +195,13 @@ class SqliteBackupManagerTest {
             ),
         )
 
+        var smokeCheckCalls = 0
         var failFirstSmokeCheck = true
         val flakyManager = SqliteBackupManager(
             databaseHolder = holder,
             tempDir = File(context.cacheDir, "sqlite_backup_rollback_${System.nanoTime()}").apply { mkdirs() },
             smokeCheck = { db ->
+                smokeCheckCalls++
                 if (failFirstSmokeCheck) {
                     failFirstSmokeCheck = false
                     error("模拟重开后校验失败")
@@ -210,11 +212,33 @@ class SqliteBackupManagerTest {
 
         val result = flakyManager.restoreDatabase(ByteArrayInputStream(validBackupBytes))
         assertTrue(result.isFailure)
+        assertEquals(2, smokeCheckCalls)
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("回滚"))
 
         // 验证自动回滚后原有新记录仍在
         assertNotNull(holder.get().workoutSessionDao().findSessionByUuid("sess-rollback-safe"))
         assertNotNull(holder.get().workoutSessionDao().findSessionByUuid("sess-after-backup"))
+    }
+
+    @Test
+    fun `singletonRepositoriesReadNewDatabaseAfterRestoreReopen`() = runTest {
+        val repo = com.fitness.feature.workout.ui.logger.WorkoutLoggerRepository(holder)
+        seedBaselineSession("sess-before-export")
+        val out = ByteArrayOutputStream()
+        assertTrue(manager.exportDatabase(out).isSuccess)
+        val backupBytes = out.toByteArray()
+
+        // 在当前库中写入新记录，然后用旧备份恢复重开
+        seedBaselineSession("sess-should-be-replaced")
+        val res = manager.restoreDatabase(ByteArrayInputStream(backupBytes))
+        assertTrue(res.isSuccess)
+
+        // 恢复后同一实例的 HistoryRepository / BackupManager / WorkoutLoggerRepository 必须读取新库而非陈旧实例
+        val historyRepo = com.fitness.feature.history.HistoryRepository(holder, com.fitness.core.pr.PrSnapshotService(holder))
+        assertNull(holder.get().workoutSessionDao().findSessionByUuid("sess-should-be-replaced"))
+        assertNotNull(holder.get().workoutSessionDao().findSessionByUuid("sess-before-export"))
+        assertTrue(historyRepo.deleteSession("sess-before-export"))
+        assertNull(repo.deleteSessionWithSnapshot("sess-before-export"))
     }
 
     private suspend fun seedBaselineSession(uuid: String) {

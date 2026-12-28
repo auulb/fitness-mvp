@@ -71,26 +71,18 @@ class FragmentBackupService @Inject constructor(
                 val matchingExercises = sessionDao.getExercisesForSession(s.id)
                     .filter { it.exerciseId == exercise.id }
                 for (we in matchingExercises) {
-                    val sets = sessionDao.getSetsForExercise(we.id)
+                    val sets = sessionDao.getSetsForExercise(we.id).filter { it.isDone }
                     for (ws in sets) {
-                        val cols = listOf(
-                            dateStr,
-                            s.uuid,
-                            s.title,
-                            exercise.nameZh,
-                            we.measurementType,
-                            ws.setIndex.toString(),
-                            ws.setType,
-                            ws.weightKg?.toString().orEmpty(),
-                            ws.reps?.toString().orEmpty(),
-                            ws.durationSec?.toString().orEmpty(),
-                            ws.distanceM?.toString().orEmpty(),
-                            ws.side,
-                            ws.feel.orEmpty(),
-                            ws.rpe?.toString().orEmpty(),
-                            ws.note,
-                        )
-                        append(cols.joinToString(",") { BackupManager.escapeCsv(it) }).append('\n')
+                        append(
+                            formatCsvRow(
+                                dateStr = dateStr,
+                                sessionUuid = s.uuid,
+                                sessionTitle = s.title,
+                                exerciseName = exercise.nameZh,
+                                measurementType = we.measurementType,
+                                set = ws,
+                            ),
+                        ).append('\n')
                     }
                 }
             }
@@ -385,25 +377,17 @@ class FragmentBackupService @Inject constructor(
                     .format(dateFormatter)
                 for (we in sessionDao.getExercisesForSession(s.id)) {
                     val exName = nameByExerciseId[we.exerciseId] ?: "#${we.exerciseId}"
-                    for (ws in sessionDao.getSetsForExercise(we.id)) {
-                        val cols = listOf(
-                            dateStr,
-                            s.uuid,
-                            s.title,
-                            exName,
-                            we.measurementType,
-                            ws.setIndex.toString(),
-                            ws.setType,
-                            ws.weightKg?.toString().orEmpty(),
-                            ws.reps?.toString().orEmpty(),
-                            ws.durationSec?.toString().orEmpty(),
-                            ws.distanceM?.toString().orEmpty(),
-                            ws.side,
-                            ws.feel.orEmpty(),
-                            ws.rpe?.toString().orEmpty(),
-                            ws.note,
-                        )
-                        append(cols.joinToString(",") { BackupManager.escapeCsv(it) }).append('\n')
+                    for (ws in sessionDao.getSetsForExercise(we.id).filter { it.isDone }) {
+                        append(
+                            formatCsvRow(
+                                dateStr = dateStr,
+                                sessionUuid = s.uuid,
+                                sessionTitle = s.title,
+                                exerciseName = exName,
+                                measurementType = we.measurementType,
+                                set = ws,
+                            ),
+                        ).append('\n')
                     }
                 }
             }
@@ -485,6 +469,34 @@ class FragmentBackupService @Inject constructor(
                 }
             }
         }.trimEnd() + "\n"
+    }
+
+    private fun formatCsvRow(
+        dateStr: String,
+        sessionUuid: String,
+        sessionTitle: String,
+        exerciseName: String,
+        measurementType: String,
+        set: com.fitness.core.database.entity.WorkoutSetEntity,
+    ): String {
+        val cols = listOf(
+            dateStr,
+            sessionUuid,
+            sessionTitle,
+            exerciseName,
+            measurementType,
+            set.setIndex.toString(),
+            set.setType,
+            set.weightKg?.toString().orEmpty(),
+            set.reps?.toString().orEmpty(),
+            set.durationSec?.toString().orEmpty(),
+            set.distanceM?.toString().orEmpty(),
+            set.side,
+            set.feel.orEmpty(),
+            set.rpe?.toString().orEmpty(),
+            set.note,
+        )
+        return cols.joinToString(",") { BackupManager.escapeCsv(it) }
     }
 
     private fun formatNumber(value: Double): String =

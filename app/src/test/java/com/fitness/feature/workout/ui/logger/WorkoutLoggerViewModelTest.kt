@@ -4,7 +4,9 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.fitness.app.backup.LocalPreferencesStore
 import com.fitness.app.backup.PrefillMode
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.FitnessDatabase
+import com.fitness.core.pr.PrSnapshotService
 import com.fitness.core.database.entity.SetType
 import com.fitness.core.database.entity.WorkoutExerciseEntity
 import com.fitness.core.database.entity.WorkoutSessionEntity
@@ -45,6 +47,7 @@ class WorkoutLoggerViewModelTest {
     private lateinit var txExecutor: ExecutorService
     private lateinit var prefs: LocalPreferencesStore
     private lateinit var repo: WorkoutLoggerRepository
+    private lateinit var prService: PrSnapshotService
     private val zone = ZoneId.of("Asia/Shanghai")
     private val baseEpochMs = ZonedDateTime.of(2026, 12, 15, 18, 0, 0, 0, zone).toInstant().toEpochMilli()
     private val wallClock = Clock.fixed(Instant.ofEpochMilli(baseEpochMs), zone)
@@ -76,8 +79,10 @@ class WorkoutLoggerViewModelTest {
             .setQueryExecutor(queryExecutor)
             .setTransactionExecutor(txExecutor)
             .build()
+        val holder = DatabaseHolder(context) { db }
         prefs = LocalPreferencesStore(context)
-        repo = WorkoutLoggerRepository(db)
+        repo = WorkoutLoggerRepository(holder)
+        prService = PrSnapshotService(holder)
     }
 
     @After
@@ -90,7 +95,7 @@ class WorkoutLoggerViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createVm() = WorkoutLoggerViewModel(repo, prefs, elapsedClock, wallClock)
+    private fun createVm() = WorkoutLoggerViewModel(repo, prefs, prService, elapsedClock, wallClock)
 
     private suspend fun seedPreviousCompletedSession() {
         val dao = db.workoutSessionDao()
@@ -200,5 +205,53 @@ class WorkoutLoggerViewModelTest {
 
         assertFalse(vm.uiState.value.showPlateDrawer)
         assertEquals(100.0, vm.uiState.value.currentSet!!.weightKg!!, 1e-6)
+    }
+
+    @Test
+    fun `finishSession deletes and undo recompute PR snapshots and increment workoutsSinceBackup`() = runTest {
+        val exercise = com.fitness.core.database.entity.ExerciseEntity(
+            id = benchSeed.exerciseId,
+            slug = "barbell_bench_press",
+            nameZh = "杠铃卧推",
+            bodyPart = "胸",
+            equipment = "杠铃",
+            difficulty = 2,
+            isFree = true,
+            defaultSets = 3,
+            defaultReps = 8,
+            restSeconds = 90,
+            stepsJson = "[]",
+            mistakesJson = "[]",
+            breathingTip = "",
+            lottieAsset = "",
+            thumbnailAsset = "",
+            substitutionIdsJson = "[]",
+            uuid = "ex-bench-pr",
+            measurementType = com.fitness.core.database.entity.MeasurementType.STRENGTH.name,
+        )
+        db.exerciseDao().upsert(exercise)
+        assertEquals(0, prefs.readAppPreferences().workoutsSinceBackup)
+
+        val vm = createVm()
+        vm.initializeSession(planId = null, dayIndex = null, title = "胸日", seeds = listOf(benchSeed))
+        vm.selectSetCell(0, 0, ActiveKeyboardField.WEIGHT)
+        vm.onKeyboardKey("1"); vm.onKeyboardKey("0"); vm.onKeyboardKey("0")
+        vm.selectSetCell(0, 0, ActiveKeyboardField.REPS)
+        vm.onKeyboardKey("5")
+        vm.toggleSetDoneAt(0, 0)
+
+        vm.finishSession()
+        val afterFinish = db.exercisePrDao().findByExerciseUuid("ex-bench-pr")
+        assertNotNull(afterFinish)
+        assertEquals(100.0, afterFinish!!.maxWeightKg, 1e-4)
+        assertEquals(1, prefs.readAppPreferences().workoutsSinceBackup)
+
+        vm.confirmDeleteSession()
+        assertNull(db.exercisePrDao().findByExerciseUuid("ex-bench-pr"))
+
+        vm.undoDeleteSession()
+        val afterUndo = db.exercisePrDao().findByExerciseUuid("ex-bench-pr")
+        assertNotNull(afterUndo)
+        assertEquals(100.0, afterUndo!!.maxWeightKg, 1e-4)
     }
 }

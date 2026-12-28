@@ -3,6 +3,7 @@ package com.fitness.core.pr
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.FitnessDatabase
 import com.fitness.core.database.entity.BodyMetricEntity
 import com.fitness.core.database.entity.ExerciseEntity
@@ -101,7 +102,7 @@ class PrSnapshotServiceTest {
         db = Room.inMemoryDatabaseBuilder(context, FitnessDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        service = PrSnapshotService(db)
+        service = PrSnapshotService(DatabaseHolder(context) { db })
         runBlocking {
             db.exerciseDao().insertAll(listOf(squat, pullUp, assistedDip))
         }

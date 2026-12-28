@@ -1,26 +1,30 @@
 package com.fitness.feature.settings.storage
 
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -51,10 +56,12 @@ fun StorageAndBackupSections(
     viewModel: StorageBackupViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var confirmV2Replace by remember { mutableStateOf(false) }
     var confirmResetStep1 by remember { mutableStateOf(false) }
     var confirmResetStep2 by remember { mutableStateOf(false) }
-    var showExerciseDropdown by remember { mutableStateOf(false) }
+    var showExercisePicker by remember { mutableStateOf(false) }
+    var exerciseSearchQuery by remember { mutableStateOf("") }
 
     val exportDbLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -201,24 +208,13 @@ fun StorageAndBackupSections(
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
                         OutlinedButton(
-                            onClick = { showExerciseDropdown = true },
+                            onClick = {
+                                exerciseSearchQuery = ""
+                                showExercisePicker = true
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(selectedEx?.nameZh ?: "选择动作", maxLines = 1)
-                        }
-                        DropdownMenu(
-                            expanded = showExerciseDropdown,
-                            onDismissRequest = { showExerciseDropdown = false },
-                        ) {
-                            state.exercises.take(40).forEach { ex ->
-                                DropdownMenuItem(
-                                    text = { Text(ex.nameZh) },
-                                    onClick = {
-                                        showExerciseDropdown = false
-                                        viewModel.selectExerciseForCsv(ex.uuid)
-                                    },
-                                )
-                            }
+                            Text(selectedEx?.nameZh ?: "选择动作（共 ${state.exercises.size} 个）", maxLines = 1)
                         }
                     }
                     Button(
@@ -420,6 +416,84 @@ fun StorageAndBackupSections(
                 }
             }
         }
+    }
+
+    if (showExercisePicker) {
+        val filteredExercises = remember(state.exercises, exerciseSearchQuery) {
+            val q = exerciseSearchQuery.trim()
+            if (q.isEmpty()) {
+                state.exercises
+            } else {
+                state.exercises.filter {
+                    it.nameZh.contains(q, ignoreCase = true) ||
+                        it.bodyPart.contains(q, ignoreCase = true) ||
+                        it.equipment.contains(q, ignoreCase = true)
+                }
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showExercisePicker = false },
+            title = { Text("选择要导出的动作（共 ${filteredExercises.size} 个）") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = exerciseSearchQuery,
+                        onValueChange = { exerciseSearchQuery = it },
+                        label = { Text("搜索动作名 / 部位 / 器械") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                        items(filteredExercises, key = { it.uuid }) { ex ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.selectExerciseForCsv(ex.uuid)
+                                        showExercisePicker = false
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                            ) {
+                                Text(
+                                    text = ex.nameZh,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (ex.uuid == state.selectedExerciseUuid) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (ex.uuid == state.selectedExerciseUuid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${ex.bodyPart} · ${ex.equipment}${if (ex.isCustom) " · 自定义" else ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showExercisePicker = false }) { Text("关闭") }
+            },
+        )
+    }
+
+    if (state.requiresAppRefreshAfterRestore) {
+        AlertDialog(
+            onDismissRequest = viewModel::clearRestoreRefreshPrompt,
+            title = { Text("整库恢复完成，建议刷新界面") },
+            text = { Text("数据库已重新打开。点击「立即刷新」可重建当前页面并让所有列表与统计绑定到恢复后的数据库。") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.clearRestoreRefreshPrompt()
+                        (context as? Activity)?.recreate()
+                    },
+                ) { Text("立即刷新") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::clearRestoreRefreshPrompt) { Text("稍后手动刷新") }
+            },
+        )
     }
 
     // JSON v2 预览弹窗

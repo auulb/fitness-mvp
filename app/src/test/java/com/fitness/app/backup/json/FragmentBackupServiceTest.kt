@@ -82,7 +82,12 @@ class FragmentBackupServiceTest {
             val weTarget = db.workoutSessionDao().insertWorkoutExercise(
                 WorkoutExerciseEntity(uuid = "we-t", sessionId = sid, exerciseId = target.id, orderIndex = 0, updatedAtEpochMs = dayMs),
             )
-            db.workoutSessionDao().insertSets(listOf(WorkoutSetEntity(uuid = "ws-t1", workoutExerciseId = weTarget, setIndex = 1, weightKg = 100.0, reps = 5, isDone = true, note = "顶峰\"停顿\"")))
+            db.workoutSessionDao().insertSets(
+                listOf(
+                    WorkoutSetEntity(uuid = "ws-t1", workoutExerciseId = weTarget, setIndex = 1, weightKg = 100.0, reps = 5, isDone = true, note = "顶峰\"停顿\""),
+                    WorkoutSetEntity(uuid = "ws-t-undone", workoutExerciseId = weTarget, setIndex = 2, weightKg = 999.0, reps = 99, isDone = false, note = "未勾选组"),
+                ),
+            )
             val weOther = db.workoutSessionDao().insertWorkoutExercise(
                 WorkoutExerciseEntity(uuid = "we-o", sessionId = sid, exerciseId = other.id, orderIndex = 1, updatedAtEpochMs = dayMs),
             )
@@ -104,6 +109,8 @@ class FragmentBackupServiceTest {
         assertTrue(csv.contains("\"顶峰\"\"停顿\"\"\""))
         assertFalse(csv.contains(other.nameZh))
         assertFalse(csv.contains("s-draft"))
+        assertFalse(csv.contains("未勾选组"))
+        assertFalse(csv.contains("999.0"))
     }
 
     @Test

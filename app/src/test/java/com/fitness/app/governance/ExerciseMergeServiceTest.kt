@@ -3,6 +3,7 @@ package com.fitness.app.governance
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.fitness.core.database.DatabaseHolder
 import com.fitness.core.database.FitnessDatabase
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.ExercisePrSnapshotEntity
@@ -83,9 +84,10 @@ class ExerciseMergeServiceTest {
         db = Room.inMemoryDatabaseBuilder(context, FitnessDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        prService = PrSnapshotService(db)
+        val holder = DatabaseHolder(context) { db }
+        prService = PrSnapshotService(holder)
         hiitStore = HiitExerciseListStore(context)
-        mergeService = ExerciseMergeService(db, prService, hiitStore)
+        mergeService = ExerciseMergeService(holder, prService, hiitStore)
     }
 
     @After

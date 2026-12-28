@@ -132,7 +132,7 @@ data class AppPreferences(
     )
 
     companion object {
-        val DEFAULT_ANALYTICS_CARD_ORDER = listOf("summary", "duration", "volume", "muscles", "load")
+        val DEFAULT_ANALYTICS_CARD_ORDER = listOf("summary", "duration", "volume", "muscles", "load", "pr")
     }
 }
 
@@ -160,6 +160,11 @@ class LocalPreferencesStore @Inject constructor(
     fun update(transform: (AppPreferences) -> AppPreferences) {
         val updated = transform(_preferences.value)
         writeAppPreferences(updated)
+    }
+
+    /** 每次完成真实训练（力量 / HIIT / 有氧）后递增本地备份提醒计数。 */
+    fun incrementWorkoutsSinceBackup() {
+        update { it.copy(workoutsSinceBackup = it.workoutsSinceBackup + 1) }
     }
 
     fun read(): BackupPreferences = _preferences.value.toBackupPreferences()
