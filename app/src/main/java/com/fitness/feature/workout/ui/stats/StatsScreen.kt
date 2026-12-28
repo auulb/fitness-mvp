@@ -48,7 +48,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -58,8 +57,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.core.database.entitlement.Tier
 import com.fitness.core.database.entity.WorkoutRecordEntity
-import com.fitness.core.ui.theme.FitnessAccent
-import com.fitness.core.ui.theme.FitnessMaxAccent
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -128,10 +125,10 @@ private fun CompletionTab(
         Icon(
             Icons.Filled.CheckCircle,
             contentDescription = "打卡成功图标",
-            tint = FitnessAccent,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(96.dp).scale(scale.value),
         )
-        Text("打卡成功！", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = FitnessAccent)
+        Text("打卡成功！", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text(planName ?: record.planSlug, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -181,7 +178,7 @@ private fun StatsTabContent(
             Text(
                 "未登录也可正常本地统计 · 登录可云端备份（当前 ${state.tier.displayName} 档）",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (onCloudBackupClick != null) FitnessAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (onCloudBackupClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = onCloudBackupClick != null) { onCloudBackupClick?.invoke() }
@@ -205,10 +202,10 @@ private fun StatsTabContent(
                     val done = state.stats.weekDots.getOrElse(idx) { false }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(
-                            modifier = Modifier.size(28.dp).background(if (done) FitnessAccent else MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                            modifier = Modifier.size(28.dp).background(if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (done) Text("✓", color = Color(0xFF111111), fontWeight = FontWeight.Bold)
+                            if (done) Text("✓", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
                         }
                         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -224,10 +221,10 @@ private fun StatsTabContent(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Icon(Icons.Filled.WorkspacePremium, contentDescription = "皇冠会员专属", tint = FitnessMaxAccent, modifier = Modifier.size(32.dp))
+                Icon(Icons.Filled.WorkspacePremium, contentDescription = "皇冠会员专属", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(32.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("月度训练统计图表（已锁定）", fontWeight = FontWeight.Bold)
-                    Text("升级 Pro 解锁月度统计图表", color = FitnessAccent, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text("升级 Pro 解锁月度统计图表", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     Text("同步解锁完整历史记录", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -257,10 +254,10 @@ private fun StatsTabContent(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Icon(Icons.Filled.Lock, contentDescription = "深度报告锁定", tint = FitnessMaxAccent, modifier = Modifier.size(32.dp))
+                Icon(Icons.Filled.Lock, contentDescription = "深度报告锁定", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(32.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Max 深度数据报告", fontWeight = FontWeight.Bold)
-                    Text("升级 Max 解锁深度报告", color = FitnessMaxAccent, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text("升级 Max 解锁深度报告", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     Text("部位均衡度 · 力量容量趋势 · 计划达成率（到期后仅可新看基础统计）", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -305,14 +302,14 @@ private fun StatsTabContent(
         TextButton(
             onClick = onShowPaywall,
             modifier = Modifier.testTag("history_upgrade_entry"),
-        ) { Text("升级 Pro 查看完整历史记录 →", color = FitnessAccent) }
+        ) { Text("升级 Pro 查看完整历史记录 →", color = MaterialTheme.colorScheme.primary) }
     }
 }
 
 @Composable
 private fun WeeklyVolumeBarChart(volumes: List<Double>, modifier: Modifier = Modifier) {
-    val barColor = FitnessAccent
-    val lineColor = FitnessMaxAccent
+    val barColor = MaterialTheme.colorScheme.primary
+    val lineColor = MaterialTheme.colorScheme.secondary
     Canvas(modifier = modifier) {
         if (volumes.isEmpty()) return@Canvas
         val maxValue = (volumes.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
@@ -350,7 +347,7 @@ private fun BodyPartDistributionBars(shares: Map<String, Double>) {
                         modifier = Modifier
                             .fillMaxWidth(share.toFloat().coerceAtLeast(if (share > 0) 0.01f else 0f))
                             .height(8.dp)
-                            .background(FitnessAccent, RoundedCornerShape(4.dp)),
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)),
                     )
                 }
                 Text(String.format(java.util.Locale.US, "%.0f%%", share * 100), modifier = Modifier.width(34.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -366,12 +363,12 @@ private fun DepthReportCard(report: DepthReportData) {
         modifier = Modifier.testTag("depth_report_card"),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Max 深度数据报告", fontWeight = FontWeight.Bold, color = FitnessMaxAccent)
+            Text("Max 深度数据报告", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
 
             Text("部位均衡度", fontWeight = FontWeight.SemiBold)
             Text(
                 String.format(java.util.Locale.US, "均衡度评分：%.1f / 100", report.balance.balanceScore),
-                color = FitnessAccent,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
             )
             Text("口径：6 大部位占比总体标准差 / 均值（CV）偏离完全均衡程度，0 偏离即 100 分。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -384,12 +381,12 @@ private fun DepthReportCard(report: DepthReportData) {
                 val growthText = growth?.let { String.format(java.util.Locale.US, "%+.1f%%", it * 100) } ?: "—"
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("第${idx + 1}周：${String.format(java.util.Locale.US, "%.0f", v)} kg", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("环比 $growthText", style = MaterialTheme.typography.bodySmall, color = FitnessAccent)
+                    Text("环比 $growthText", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
 
             Text("计划达成率", fontWeight = FontWeight.SemiBold)
-            Text(String.format(java.util.Locale.US, "%.1f%%", report.adherenceRate * 100), fontWeight = FontWeight.Bold, color = FitnessAccent)
+            Text(String.format(java.util.Locale.US, "%.1f%%", report.adherenceRate * 100), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text("口径：近 28 天去重训练天数 ÷（计划目标 ${report.targetSessionsPerWeek} 次/周 × 4 周）。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

@@ -44,6 +44,9 @@ data class ExerciseEntity(
     @ColumnInfo(name = "barbell_weight_kg", defaultValue = "20.0") val barbellWeightKg: Double = 20.0,
     @ColumnInfo(name = "pinned_note", defaultValue = "''") val pinnedNote: String = "",
     @ColumnInfo(name = "updated_at", defaultValue = "0") val updatedAtEpochMs: Long = 0L,
+    @ColumnInfo(name = "is_archived", defaultValue = "0") val isArchived: Boolean = false,
+    @ColumnInfo(name = "injury_tags", defaultValue = "''") val injuryTags: String = "",
+    @ColumnInfo(name = "alternative_exercise_uuids", defaultValue = "''") val alternativeExerciseUuids: String = "",
 ) {
     val steps: List<String>
         get() = listJson.decodeFromString(ListSerializer(String.serializer()), stepsJson)

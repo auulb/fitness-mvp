@@ -29,12 +29,16 @@ enum class MeasurementType(
     }
 }
 
-/** 组类型：热身 / 正式 / 递减。热身组不计入有效训练容量。 */
+/** 组类型：热身 / 正式 / 递减 / 失败。热身组不计入有效训练容量。 */
 @Serializable
-enum class SetType(val displayName: String) {
-    WARMUP("热身"),
-    WORKING("正式"),
-    DROP("递减");
+enum class SetType(
+    val displayName: String,
+    val shortCode: String,
+) {
+    WARMUP("热身", "W"),
+    WORKING("正式", "N"),
+    DROP("递减", "D"),
+    FAILURE("失败", "F");
 
     companion object {
         fun fromNameOrDefault(raw: String?): SetType =

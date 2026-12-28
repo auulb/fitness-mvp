@@ -20,11 +20,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -32,17 +36,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitness.app.AppNavigationSpec
+import com.fitness.app.OverflowToolAction
 import com.fitness.core.database.entity.TrainingPlanEntity
-import com.fitness.core.ui.theme.FitnessAccent
-import com.fitness.core.ui.theme.FitnessMaxAccent
 import com.fitness.feature.home.adaptive.AdaptivePlanEntryCard
 import com.fitness.feature.home.adaptive.AdaptivePlanEntryViewModel
 
@@ -54,12 +60,14 @@ fun HomeScreen(
     onStartWorkout: (Int, Int) -> Unit = { _, _ -> },
     onNavigateToStats: () -> Unit = {},
     onAdaptivePlanClick: () -> Unit = {},
+    onOverflowToolClick: (OverflowToolAction) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
     adaptiveEntryViewModel: AdaptivePlanEntryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val adaptiveState by adaptiveEntryViewModel.uiState.collectAsStateWithLifecycle()
+    var showOverflowMenu by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -74,18 +82,39 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("健身首页", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.testTag("home_tier_badge"),
-            ) {
-                Text(
-                    text = formatHomeTierBadge(state.tier, state.validUntilEpochMs),
-                    color = FitnessAccent,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+            Text("健身训练", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.testTag("home_tier_badge"),
+                ) {
+                    Text(
+                        text = formatHomeTierBadge(state.tier, state.validUntilEpochMs),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+                Box {
+                    IconButton(onClick = { showOverflowMenu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "更多工具")
+                    }
+                    DropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                    ) {
+                        AppNavigationSpec.homeOverflowTools.forEach { tool ->
+                            DropdownMenuItem(
+                                text = { Text(tool.label) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOverflowToolClick(tool.action)
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -179,13 +208,13 @@ fun WeekDotsRow(weekDots: List<Boolean>) {
                     modifier = Modifier
                         .size(30.dp)
                         .background(
-                            if (checked) FitnessAccent else MaterialTheme.colorScheme.surfaceVariant,
+                            if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                             CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (checked) {
-                        Icon(Icons.Filled.Star, contentDescription = "已打卡", tint = Color(0xFF111111), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Star, contentDescription = "已打卡", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                     }
                 }
                 Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -204,11 +233,11 @@ fun PlanSummaryCard(plan: TrainingPlanEntity, onClick: () -> Unit, modifier: Mod
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(plan.goal, color = FitnessAccent, style = MaterialTheme.typography.labelMedium)
+                Text(plan.goal, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                 if (!plan.isFree) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Star, contentDescription = "Pro计划", tint = FitnessMaxAccent, modifier = Modifier.size(16.dp))
-                        Text("PRO", color = FitnessMaxAccent, style = MaterialTheme.typography.labelSmall)
+                        Icon(Icons.Filled.Star, contentDescription = "Pro计划", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                        Text("PRO", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }

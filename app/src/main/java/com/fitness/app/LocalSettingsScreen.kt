@@ -19,6 +19,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,14 +27,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitness.app.backup.ButtonSize
 import com.fitness.app.backup.CsvRange
 import com.fitness.app.backup.ImportMode
+import com.fitness.app.backup.WeekStartDay
 import com.fitness.core.database.entity.MeasurementType
+import com.fitness.core.ui.theme.ThemeMode
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -113,6 +118,86 @@ fun LocalSettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        // 外观主题与记录体验
+        Card(modifier = Modifier.fillMaxWidth()) {
+            val prefs = state.preferences
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "外观与记录体验",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text("主题模式（实时切换，不中断计时）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = prefs.themeMode == mode,
+                            onClick = { viewModel.setThemeMode(mode) },
+                            label = { Text(mode.displayName) },
+                        )
+                    }
+                }
+
+                Text("记录按钮尺寸", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ButtonSize.entries.forEach { size ->
+                        FilterChip(
+                            selected = prefs.buttonSize == size,
+                            onClick = { viewModel.setButtonSize(size) },
+                            label = { Text(size.displayName) },
+                        )
+                    }
+                }
+
+                Text("周起始日", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WeekStartDay.entries.forEach { day ->
+                        FilterChip(
+                            selected = prefs.weekStartDay == day,
+                            onClick = { viewModel.setWeekStartDay(day) },
+                            label = { Text(day.displayName) },
+                        )
+                    }
+                }
+
+                PreferenceSwitchRow("大字版记录模式", "放大关键数值与操作按钮", prefs.bigTextMode, viewModel::setBigTextMode)
+                PreferenceSwitchRow("纯文本无图模式", "隐藏动作配图与动画，提升信息密度", prefs.hideImages, viewModel::setHideImages)
+                PreferenceSwitchRow("按钮振动反馈", "勾选组与计时操作时提供轻震动", prefs.vibrateOnButton, viewModel::setVibrateOnButton)
+                PreferenceSwitchRow("训练中屏幕常亮", "跟练期间防止自动熄屏", prefs.keepScreenOn, viewModel::setKeepScreenOn)
+                PreferenceSwitchRow("显示实时容量", "记录页展示当前累计训练容量", prefs.showVolume, viewModel::setShowVolume)
+                PreferenceSwitchRow("显示 PR 徽章", "历史与列表中高亮个人纪录", prefs.showPrBadges, viewModel::setShowPrBadges)
+            }
+        }
+
+        // 可选扩展模块（默认全部关闭）
+        Card(modifier = Modifier.fillMaxWidth()) {
+            val prefs = state.preferences
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "扩展模块（默认关闭）",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "开启后将动态挂载到「开始记录」浮球入口；关闭时保持界面极简。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PreferenceSwitchRow("身体数据", "体重、体脂率、7日均线与自重容量公式", prefs.bodyMetricsEnabled, viewModel::setBodyMetricsEnabled)
+                PreferenceSwitchRow("饮食", "极简三大营养素、饮水与碳循环模板", prefs.dietEnabled, viewModel::setDietEnabled)
+                PreferenceSwitchRow("经期预留位", "预留浮球快捷入口（后续版本开放）", prefs.periodTrackingEnabled, viewModel::setPeriodTrackingEnabled)
             }
         }
 
@@ -303,6 +388,26 @@ fun LocalSettingsScreen(
                 viewModel.createCustomExercise(name, bodyPart, equipment, type, rest, note)
             },
         )
+    }
+}
+
+@Composable
+private fun PreferenceSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

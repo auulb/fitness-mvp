@@ -60,9 +60,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import com.fitness.core.database.entity.ExerciseEntity
-import com.fitness.core.ui.theme.FitnessAccent
-import com.fitness.core.ui.theme.FitnessDanger
-import com.fitness.core.ui.theme.FitnessOnAccent
 import com.fitness.feature.workout.ui.components.ExerciseLottie
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -159,7 +156,7 @@ fun WorkoutSessionScreen(
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = FitnessDanger),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text("放弃本次") }
                     TextButton(onClick = { showExitDialog = false }, modifier = Modifier.fillMaxWidth()) {
                         Text("继续练")
@@ -282,11 +279,11 @@ fun WorkoutSessionScreen(
                         append(state.dayTitle)
                         if (state.isTrialSession) append(" · 体验日")
                     },
-                    color = if (state.isTrialSession) FitnessAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (state.isTrialSession) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Text(formatDuration(state.totalElapsedSeconds), color = FitnessAccent, fontWeight = FontWeight.Bold)
+            Text(formatDuration(state.totalElapsedSeconds), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
 
         if (state.isLocked) {
@@ -317,7 +314,7 @@ fun WorkoutSessionScreen(
                             Text(item.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             Text(
                                 "本组目标：${item.targetReps} 次（目标 ${item.targetSets} 组 · 建议休息 ${item.restSeconds} 秒）",
-                                color = FitnessAccent,
+                                color = MaterialTheme.colorScheme.primary,
                             )
 
                             // 负重输入（用于总容量计算，默认 0 kg）
@@ -337,14 +334,14 @@ fun WorkoutSessionScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(44.dp)
-                                            .background(if (checked) FitnessAccent else Color.Transparent, CircleShape)
-                                            .border(2.dp, if (checked) FitnessAccent else MaterialTheme.colorScheme.outline, CircleShape)
+                                            .background(if (checked) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+                                            .border(2.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
                                             .clickable { viewModel.toggleSet(state.currentExerciseIndex, setIdx) },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             "${setIdx + 1}",
-                                            color = if (checked) FitnessOnAccent else MaterialTheme.colorScheme.onSurface,
+                                            color = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
@@ -364,7 +361,7 @@ fun WorkoutSessionScreen(
                             Text(
                                 if (state.isResting) "休息倒计时 ${state.restRemainingSeconds}s" else "休息倒计时（未开始）",
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (state.isResting) FitnessAccent else MaterialTheme.colorScheme.onSurface,
+                                color = if (state.isResting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             )
                             Row {
                                 TextButton(onClick = viewModel::addRest15Seconds) { Text("+15s") }
@@ -405,7 +402,7 @@ fun WorkoutSessionScreen(
                 Button(
                     onClick = { scope.launch { viewModel.finishAndSave() } },
                     modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = FitnessAccent, contentColor = FitnessOnAccent),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 ) {
                     Text("完成训练并打卡", fontWeight = FontWeight.Bold)
                 }

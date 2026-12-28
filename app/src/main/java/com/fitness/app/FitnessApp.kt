@@ -1,21 +1,41 @@
 package com.fitness.app
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -24,6 +44,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.fitness.app.backup.AppPreferences
+import com.fitness.app.backup.LocalPreferencesStore
 import com.fitness.feature.home.HomeScreen
 import com.fitness.feature.home.adaptive.AdaptivePlanScreen
 import com.fitness.feature.home.plan.PlanDetailScreen
@@ -31,47 +53,7 @@ import com.fitness.feature.home.plan.PlanLibraryScreen
 import com.fitness.feature.workout.navigation.ExerciseLibraryNavHost
 import com.fitness.feature.workout.ui.session.WorkoutSessionScreen
 import com.fitness.feature.workout.ui.stats.StatsScreen
-
-object FitnessRoutes {
-    const val HOME = "home"
-    const val PLAN_LIBRARY = "plan_library"
-    const val EXERCISE_LIBRARY = "exercise_library"
-    const val SETTINGS = "settings"
-    const val ADAPTIVE_PLAN = "adaptive_plan"
-
-    const val ARG_GOAL = "goal"
-    const val PLAN_LIBRARY_PATTERN = "$PLAN_LIBRARY?$ARG_GOAL={$ARG_GOAL}"
-    fun planLibrary(goal: String? = null): String =
-        if (goal.isNullOrBlank()) PLAN_LIBRARY else "$PLAN_LIBRARY?$ARG_GOAL=${android.net.Uri.encode(goal)}"
-
-    const val PLAN_DETAIL = "plan_detail"
-    const val ARG_PLAN_ID = "planId"
-    const val PLAN_DETAIL_PATTERN = "$PLAN_DETAIL/{$ARG_PLAN_ID}"
-    fun planDetail(planId: Int): String = "$PLAN_DETAIL/$planId"
-
-    const val WORKOUT_SESSION = "workout_session"
-    const val ARG_DAY_INDEX = "dayIndex"
-    const val WORKOUT_SESSION_PATTERN = "$WORKOUT_SESSION/{$ARG_PLAN_ID}/{$ARG_DAY_INDEX}"
-    fun workoutSession(planId: Int, dayIndex: Int): String = "$WORKOUT_SESSION/$planId/$dayIndex"
-
-    const val STATS = "stats"
-    const val ARG_RECORD_ID = "recordId"
-    const val STATS_PATTERN = "$STATS?$ARG_RECORD_ID={$ARG_RECORD_ID}"
-    fun stats(recordId: Long? = null): String = if (recordId != null) "$STATS?$ARG_RECORD_ID=$recordId" else STATS
-}
-
-private data class BottomTab(
-    val route: String,
-    val label: String,
-    val icon: ImageVector,
-)
-
-private val bottomTabs = listOf(
-    BottomTab(FitnessRoutes.HOME, "首页", Icons.Filled.Home),
-    BottomTab(FitnessRoutes.PLAN_LIBRARY, "计划", Icons.Filled.DateRange),
-    BottomTab(FitnessRoutes.EXERCISE_LIBRARY, "动作", Icons.AutoMirrored.Filled.ViewList),
-    BottomTab(FitnessRoutes.SETTINGS, "设置", Icons.Filled.Settings),
-)
+import kotlinx.coroutines.launch
 
 private fun NavHostController.switchBottomTab(route: String) {
     navigate(route) {
@@ -81,20 +63,40 @@ private fun NavHostController.switchBottomTab(route: String) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FitnessApp() {
+fun FitnessApp(
+    preferencesStore: LocalPreferencesStore? = null,
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val currentBaseRoute = currentRoute?.substringBefore("?")
-    val showBottomBar = bottomTabs.any { it.route == currentBaseRoute }
+    val showChrome = AppNavigationSpec.bottomTabs.any { it.route == currentBaseRoute }
+
+    val prefs by if (preferencesStore != null) {
+        preferencesStore.preferences.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(AppPreferences()) }
+    }
+
+    var showStartSheet by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    val showMessage: (String) -> Unit = { msg ->
+        scope.launch {
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (showBottomBar) {
+            if (showChrome) {
                 NavigationBar {
-                    bottomTabs.forEach { tab ->
+                    AppNavigationSpec.bottomTabs.forEach { tab ->
                         NavigationBarItem(
                             selected = currentBaseRoute == tab.route,
                             onClick = { navController.switchBottomTab(tab.route) },
@@ -102,6 +104,17 @@ fun FitnessApp() {
                             label = { Text(tab.label) },
                         )
                     }
+                }
+            }
+        },
+        floatingActionButton = {
+            if (showChrome) {
+                FloatingActionButton(
+                    onClick = { showStartSheet = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "开始记录")
                 }
             }
         },
@@ -115,11 +128,7 @@ fun FitnessApp() {
                 HomeScreen(
                     onNavigateToProfile = { navController.switchBottomTab(FitnessRoutes.SETTINGS) },
                     onNavigateToPlanLibrary = { goal ->
-                        if (goal.isNullOrBlank()) {
-                            navController.switchBottomTab(FitnessRoutes.PLAN_LIBRARY)
-                        } else {
-                            navController.navigate(FitnessRoutes.planLibrary(goal)) { launchSingleTop = true }
-                        }
+                        navController.navigate(FitnessRoutes.planLibrary(goal)) { launchSingleTop = true }
                     },
                     onOpenPlan = { planId -> navController.navigate(FitnessRoutes.planDetail(planId)) },
                     onStartWorkout = { planId, dayIndex ->
@@ -127,7 +136,28 @@ fun FitnessApp() {
                     },
                     onNavigateToStats = { navController.navigate(FitnessRoutes.stats()) },
                     onAdaptivePlanClick = { navController.navigate(FitnessRoutes.ADAPTIVE_PLAN) },
+                    onOverflowToolClick = { action ->
+                        when (action) {
+                            OverflowToolAction.PLAN_LIBRARY -> navController.navigate(FitnessRoutes.planLibrary()) { launchSingleTop = true }
+                            OverflowToolAction.ANALYTICS -> navController.navigate(FitnessRoutes.stats()) { launchSingleTop = true }
+                            OverflowToolAction.SMART_WIZARD -> navController.navigate(FitnessRoutes.ADAPTIVE_PLAN) { launchSingleTop = true }
+                            OverflowToolAction.RM_CALCULATOR -> showMessage("RM 计算器将在工具包阶段接入")
+                            OverflowToolAction.MEMOS -> showMessage("训练备忘录将在工具包阶段接入")
+                        }
+                    },
                 )
+            }
+            composable(FitnessRoutes.EXERCISE_LIBRARY) {
+                ExerciseLibraryNavHost(onUpgradeClick = {})
+            }
+            composable(FitnessRoutes.HISTORY) {
+                HistoryPlaceholderScreen(
+                    onOpenStats = { navController.navigate(FitnessRoutes.stats()) { launchSingleTop = true } },
+                    onOpenPlanLibrary = { navController.navigate(FitnessRoutes.planLibrary()) { launchSingleTop = true } },
+                )
+            }
+            composable(FitnessRoutes.SETTINGS) {
+                LocalSettingsScreen()
             }
             composable(
                 route = FitnessRoutes.PLAN_LIBRARY_PATTERN,
@@ -189,17 +219,92 @@ fun FitnessApp() {
                     isLoggedIn = false,
                 )
             }
-            composable(FitnessRoutes.EXERCISE_LIBRARY) {
-                ExerciseLibraryNavHost(onUpgradeClick = {})
-            }
-            composable(FitnessRoutes.SETTINGS) {
-                LocalSettingsScreen()
-            }
             composable(FitnessRoutes.ADAPTIVE_PLAN) {
                 AdaptivePlanScreen(
                     onShowPaywall = {},
                     onBack = { navController.popBackStack() },
                 )
+            }
+        }
+    }
+
+    if (showStartSheet) {
+        val slots = remember(prefs) { AppNavigationSpec.buildFabLaunchSlots(prefs) }
+        ModalBottomSheet(
+            onDismissRequest = { showStartSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "开始记录",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                slots.forEachIndexed { index, slot ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showStartSheet = false
+                                when (slot.action) {
+                                    QuickStartAction.TODAY_PLAN -> {
+                                        navController.navigate(FitnessRoutes.planLibrary()) { launchSingleTop = true }
+                                    }
+                                    QuickStartAction.FREE_STRENGTH -> {
+                                        showMessage("自由力量记录页将在训练流升级阶段接入")
+                                    }
+                                    QuickStartAction.CARDIO -> {
+                                        showMessage("有氧记录将在工具包阶段接入")
+                                    }
+                                    QuickStartAction.HIIT -> {
+                                        showMessage("HIIT 计时器将在工具包阶段接入")
+                                    }
+                                    QuickStartAction.REST_DAY -> {
+                                        showMessage("已标记休息日入口（将在日历阶段持久化）")
+                                    }
+                                    QuickStartAction.BODY_METRICS -> {
+                                        showMessage("身体数据模块将在后续阶段接入")
+                                    }
+                                    QuickStartAction.DIET -> {
+                                        showMessage("极简饮食模块将在后续阶段接入")
+                                    }
+                                    QuickStartAction.PERIOD_TRACKING -> {
+                                        showMessage("经期记录为预留入口，后续版本开放")
+                                    }
+                                }
+                            }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = slot.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = slot.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (index < slots.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }

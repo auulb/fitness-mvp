@@ -37,8 +37,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.core.database.entity.TrainingPlanEntity
 import com.fitness.core.database.plan.PlanFilter
-import com.fitness.core.ui.theme.FitnessAccent
-import com.fitness.core.ui.theme.FitnessMaxAccent
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +65,7 @@ fun PlanLibraryScreen(
             Text("训练计划库", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
                 "${state.tier.displayName} 档",
-                color = FitnessAccent,
+                color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.large)
@@ -148,12 +146,12 @@ private fun PlanGridCard(plan: TrainingPlanEntity, onClick: () -> Unit) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
-                    Text(plan.goal, color = FitnessAccent, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    Text(plan.goal, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                 }
                 if (!plan.isFree) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Star, contentDescription = "PRO皇冠", tint = FitnessMaxAccent)
-                        Text("PRO", color = FitnessMaxAccent, style = MaterialTheme.typography.labelSmall)
+                        Icon(Icons.Filled.Star, contentDescription = "PRO皇冠", tint = MaterialTheme.colorScheme.secondary)
+                        Text("PRO", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }

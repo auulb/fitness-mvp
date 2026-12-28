@@ -24,7 +24,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.fitness.core.database.entitlement.EntitlementProvider
 import com.fitness.core.database.entitlement.Tier
-import com.fitness.core.ui.theme.FitnessMaxAccent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -77,7 +76,7 @@ fun AdaptivePlanEntryCard(
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("MAX 专属私教", color = FitnessMaxAccent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("MAX 专属私教", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 Text("进入 ›", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
             }
             Spacer(modifier = Modifier.height(2.dp))
