@@ -33,6 +33,7 @@ fun SingleSessionExportSheet(
     onExportCsv: () -> Unit,
     onExportMarkdown: () -> Unit,
     onDone: () -> Unit,
+    onSaveAsTemplate: (() -> Unit)? = null,
 ) {
     val mins = (durationSec / 60).coerceAtLeast(0)
     val secs = (durationSec % 60).coerceAtLeast(0)
@@ -94,6 +95,15 @@ fun SingleSessionExportSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("一键导出 Markdown 纯文本摘要")
+            }
+
+            if (onSaveAsTemplate != null) {
+                OutlinedButton(
+                    onClick = onSaveAsTemplate,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("存为个人模板（保留动作与组数）")
+                }
             }
 
             TextButton(

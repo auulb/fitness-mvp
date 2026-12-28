@@ -15,17 +15,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +57,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.core.database.entity.ExerciseEntity
+import com.fitness.core.engine.InjuryContraindication
+import com.fitness.feature.home.plan.SaveSessionAsTemplateDialog
+import com.fitness.feature.home.plan.TemplateOrganizationViewModel
 import com.fitness.feature.workout.timer.ActiveWorkoutTracker
 import com.fitness.feature.workout.timer.TimerChimePlayer
 import com.fitness.feature.workout.timer.WorkoutNotificationTimer
@@ -74,14 +80,18 @@ fun WorkoutSessionScreen(
     activeWorkoutTracker: ActiveWorkoutTracker? = null,
     viewModel: WorkoutSessionViewModel = hiltViewModel(),
     loggerViewModel: WorkoutLoggerViewModel = hiltViewModel(),
+    templateViewModel: TemplateOrganizationViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val loggerState by loggerViewModel.uiState.collectAsStateWithLifecycle()
+    val templateState by templateViewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var showExitDialog by remember { mutableStateOf(false) }
     var showSwapSheet by remember { mutableStateOf(false) }
     var swapOptions by remember { mutableStateOf<List<ExerciseEntity>>(emptyList()) }
+    var hideConflictingSwap by remember { mutableStateOf(false) }
+    var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var showCustomizeDialog by remember { mutableStateOf(false) }
     var customSets by remember { mutableStateOf("") }
     var customReps by remember { mutableStateOf("") }
@@ -277,6 +287,24 @@ fun WorkoutSessionScreen(
     }
 
     if (showSwapSheet) {
+        val activeInjuries = remember(loggerState.injuryTags) {
+            InjuryContraindication.parseInjuryCodes(loggerState.injuryTags.map { it.name })
+        }
+        val filteredSwapOptions = remember(swapOptions, activeInjuries, hideConflictingSwap) {
+            if (!hideConflictingSwap || activeInjuries.isEmpty()) {
+                swapOptions
+            } else {
+                swapOptions.filter { ex ->
+                    InjuryContraindication.conflictsWith(
+                        activeInjuries = activeInjuries,
+                        exerciseName = ex.nameZh,
+                        bodyPart = ex.bodyPart,
+                        equipment = ex.equipment,
+                        explicitTags = ex.injuryTags,
+                    ).isEmpty()
+                }
+            }
+        }
         ModalBottomSheet(
             onDismissRequest = { showSwapSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -287,10 +315,27 @@ fun WorkoutSessionScreen(
             ) {
                 Text("换动作 · 同肌群替代", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("保留已完成组，未完成组采用新动作默认组次与休息", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (swapOptions.isEmpty()) {
-                    Text("暂无可用的替代动作", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (activeInjuries.isNotEmpty()) {
+                    FilterChip(
+                        selected = hideConflictingSwap,
+                        onClick = { hideConflictingSwap = !hideConflictingSwap },
+                        label = { Text("隐藏伤痛冲突动作（${activeInjuries.joinToString("/") { it.displayName }}）") },
+                    )
                 }
-                swapOptions.forEach { ex ->
+                if (filteredSwapOptions.isEmpty()) {
+                    Text(
+                        if (swapOptions.isEmpty()) "暂无可用的替代动作" else "已隐藏所有与伤痛档案冲突的动作，可关闭过滤查看",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                filteredSwapOptions.forEach { ex ->
+                    val conflicts = InjuryContraindication.conflictsWith(
+                        activeInjuries = activeInjuries,
+                        exerciseName = ex.nameZh,
+                        bodyPart = ex.bodyPart,
+                        equipment = ex.equipment,
+                        explicitTags = ex.injuryTags,
+                    )
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -303,7 +348,38 @@ fun WorkoutSessionScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(ex.nameZh, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(ex.nameZh, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                if (conflicts.isNotEmpty()) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = MaterialTheme.shapes.small,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Warning,
+                                                contentDescription = "伤痛警示",
+                                                tint = MaterialTheme.colorScheme.secondary,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                            Text(
+                                                text = InjuryContraindication.formatWarning(conflicts),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             Text(
                                 "${ex.bodyPart} · ${ex.equipment} · 默认 ${ex.defaultSets}组×${ex.defaultReps}次 · 休息${ex.restSeconds}s",
                                 style = MaterialTheme.typography.bodySmall,
@@ -315,6 +391,26 @@ fun WorkoutSessionScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showSaveTemplateDialog && loggerState.sessionUuid.isNotBlank()) {
+        SaveSessionAsTemplateDialog(
+            defaultName = loggerState.title.ifBlank { "我的训练模板" },
+            folders = templateState.folders,
+            onDismiss = { showSaveTemplateDialog = false },
+            onConfirm = { name, folderId, colorHex ->
+                templateViewModel.saveSessionAsTemplate(
+                    sessionUuid = loggerState.sessionUuid,
+                    templateName = name,
+                    folderId = folderId,
+                    colorHex = colorHex,
+                    onSaved = {
+                        Toast.makeText(context, "已存为个人模板「${it.name}」", Toast.LENGTH_SHORT).show()
+                    },
+                )
+                showSaveTemplateDialog = false
+            },
+        )
     }
 
     if (showCustomizeDialog) {
@@ -450,6 +546,11 @@ fun WorkoutSessionScreen(
                         WorkoutNotificationTimer.cancel(context)
                         viewModel.discardAndExit()
                         onBack()
+                    }
+                },
+                onSaveAsTemplate = {
+                    if (loggerState.sessionUuid.isNotBlank()) {
+                        showSaveTemplateDialog = true
                     }
                 },
                 modifier = Modifier.weight(1f),

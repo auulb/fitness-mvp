@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -47,9 +49,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fitness.app.backup.InjuryTag
 import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.database.entity.WeightUnit
+import com.fitness.core.engine.InjuryContraindication
 import com.fitness.feature.workout.timer.RestTimerController
 import com.fitness.feature.workout.ui.logger.LoggerExerciseBlock
 
@@ -243,10 +247,31 @@ fun SetRestDurationDialog(
 fun AlternativeSwapSheet(
     exerciseName: String,
     alternatives: List<ExerciseEntity>,
+    injuryTags: Set<InjuryTag> = emptySet(),
     onSwapTo: (ExerciseEntity) -> Unit,
     onOpenFullReplace: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val activeInjuries = remember(injuryTags) {
+        InjuryContraindication.parseInjuryCodes(injuryTags.map { it.name })
+    }
+    var hideConflicting by remember { mutableStateOf(false) }
+    val displayList = remember(alternatives, activeInjuries, hideConflicting) {
+        if (!hideConflicting || activeInjuries.isEmpty()) {
+            alternatives
+        } else {
+            alternatives.filter { alt ->
+                InjuryContraindication.conflictsWith(
+                    activeInjuries = activeInjuries,
+                    exerciseName = alt.nameZh,
+                    bodyPart = alt.bodyPart,
+                    equipment = alt.equipment,
+                    explicitTags = alt.injuryTags,
+                ).isEmpty()
+            }
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -264,14 +289,37 @@ fun AlternativeSwapSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (alternatives.isEmpty()) {
+            if (activeInjuries.isNotEmpty()) {
+                FilterChip(
+                    selected = hideConflicting,
+                    onClick = { hideConflicting = !hideConflicting },
+                    label = {
+                        Text(
+                            "隐藏伤痛冲突动作（${activeInjuries.joinToString("/") { it.displayName }}）",
+                            fontSize = 12.sp,
+                        )
+                    },
+                )
+            }
+            if (displayList.isEmpty()) {
                 Text(
-                    "暂未为该动作绑定备选动作，可前往动作库配置，或直接使用全量替换。",
+                    if (alternatives.isEmpty()) {
+                        "暂未为该动作绑定备选动作，可前往动作库配置，或直接使用全量替换。"
+                    } else {
+                        "当前过滤条件下无无冲突备选动作，可关闭过滤查看全部或前往全量替换。"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                alternatives.forEach { alt ->
+                displayList.forEach { alt ->
+                    val conflicts = InjuryContraindication.conflictsWith(
+                        activeInjuries = activeInjuries,
+                        exerciseName = alt.nameZh,
+                        bodyPart = alt.bodyPart,
+                        equipment = alt.equipment,
+                        explicitTags = alt.injuryTags,
+                    )
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -282,7 +330,38 @@ fun AlternativeSwapSheet(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(alt.nameZh, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(alt.nameZh, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                if (conflicts.isNotEmpty()) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = MaterialTheme.shapes.small,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Warning,
+                                                contentDescription = "伤痛警示",
+                                                tint = MaterialTheme.colorScheme.secondary,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                            Text(
+                                                text = InjuryContraindication.formatWarning(conflicts),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             Text(
                                 "${alt.bodyPart} · ${alt.equipment} · 默认休息 ${alt.restSeconds}s",
                                 style = MaterialTheme.typography.bodySmall,
