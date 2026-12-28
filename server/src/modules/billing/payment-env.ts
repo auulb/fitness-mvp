@@ -28,6 +28,7 @@ export function loadAlipayGatewayConfig(env: NodeJS.ProcessEnv = process.env, cl
   const alipayPublicKey = readSecretFromEnv(env, 'ALIPAY_PUBLIC_KEY', 'ALIPAY_PUBLIC_KEY_PATH');
   const notifyUrl = env.ALIPAY_NOTIFY_URL?.trim();
   const sellerId = env.ALIPAY_SELLER_ID?.trim();
+  const gatewayUrl = env.ALIPAY_GATEWAY_URL?.trim() || undefined;
   if (!appId || !privateKey || !alipayPublicKey || !notifyUrl || !sellerId) return null;
   return {
     appId,
@@ -35,6 +36,7 @@ export function loadAlipayGatewayConfig(env: NodeJS.ProcessEnv = process.env, cl
     alipayPublicKey,
     notifyUrl,
     sellerId,
+    ...(gatewayUrl ? { gatewayUrl } : {}),
     ...(clock ? { clock } : {}),
   };
 }

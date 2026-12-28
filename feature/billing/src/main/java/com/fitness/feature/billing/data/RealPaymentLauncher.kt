@@ -17,8 +17,9 @@ import kotlinx.serialization.json.booleanOrNull
 /**
  * T06 真实支付拉起器（沙箱订单自动委托 SandboxPaymentLauncher）。
  * 红线：本类绝不持有或写入 EntitlementCache / 本地会员档位；
- * 微信 errCode（0/-1/-2）与支付宝 resultStatus（9000/6001）都只代表客户端流程返回，
- * 统一返回 PaymentLaunchResult.Launched 交由 PaywallViewModel 轮询 + 服务端 /sync 确认到账。
+ * 微信 errCode（0/-1/-2）与支付宝 resultStatus（9000/8000/6004）都只代表客户端流程返回，
+ * 绝不作为发货依据；仅针对支付宝明确取消（6001）与失败（4000）做即时提示并跳过无效轮询，
+ * 其余状态统一返回 PaymentLaunchResult.Launched 交由 PaywallViewModel 轮询 + 服务端 /sync 确认到账。
  */
 @Singleton
 class RealPaymentLauncher @Inject constructor(
@@ -95,8 +96,14 @@ class RealPaymentLauncher @Inject constructor(
         val orderString = payParams.str("orderString")?.takeIf { it.isNotBlank() }
             ?: return PaymentLaunchResult.Failed("支付宝支付参数缺失，请稍后重试")
         return try {
-            withContext(Dispatchers.IO) { alipayGateway.payV2(orderString) }
-            PaymentLaunchResult.Launched
+            val result = withContext(Dispatchers.IO) { alipayGateway.payV2(orderString) }
+            when (result["resultStatus"]) {
+                "6001" -> PaymentLaunchResult.Cancelled("已取消支付")
+                "4000" -> PaymentLaunchResult.Failed(
+                    result["memo"]?.takeIf { it.isNotBlank() } ?: "支付宝支付失败，请重试",
+                )
+                else -> PaymentLaunchResult.Launched
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

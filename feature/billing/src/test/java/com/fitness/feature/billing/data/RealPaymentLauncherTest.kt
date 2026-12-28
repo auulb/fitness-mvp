@@ -176,13 +176,23 @@ class RealPaymentLauncherTest {
     }
 
     @Test
-    fun `ALIPAY payV2 返回 9000 或 6001 都只返回 Launched，异常返回 Failed`() = runTest {
+    fun `ALIPAY payV2 返回 9000 与未知状态返回 Launched，6001 返回 Cancelled，4000 与异常返回 Failed`() = runTest {
         val ok9000 = FakeAlipaySdkGateway(mapOf("resultStatus" to "9000"))
         assertEquals(PaymentLaunchResult.Launched, makeLauncher(aliGateway = ok9000).launch(aliOrder()))
         assertEquals(1, ok9000.calls)
 
+        val processing8000 = FakeAlipaySdkGateway(mapOf("resultStatus" to "8000"))
+        assertEquals(PaymentLaunchResult.Launched, makeLauncher(aliGateway = processing8000).launch(aliOrder()))
+
         val cancel = FakeAlipaySdkGateway(mapOf("resultStatus" to "6001"))
-        assertEquals(PaymentLaunchResult.Launched, makeLauncher(aliGateway = cancel).launch(aliOrder()))
+        val cancelResult = makeLauncher(aliGateway = cancel).launch(aliOrder())
+        assertTrue(cancelResult is PaymentLaunchResult.Cancelled)
+        assertEquals("已取消支付", (cancelResult as PaymentLaunchResult.Cancelled).message)
+
+        val failed4000 = FakeAlipaySdkGateway(mapOf("resultStatus" to "4000", "memo" to "系统繁忙"))
+        val failedResult = makeLauncher(aliGateway = failed4000).launch(aliOrder())
+        assertTrue(failedResult is PaymentLaunchResult.Failed)
+        assertEquals("系统繁忙", (failedResult as PaymentLaunchResult.Failed).message)
 
         val failing = FakeAlipaySdkGateway(error = IllegalStateException("未找到 Activity"))
         assertTrue(makeLauncher(aliGateway = failing).launch(aliOrder()) is PaymentLaunchResult.Failed)
@@ -259,6 +269,7 @@ class RealPaymentLauncherTest {
             entitlementCache = cache,
         ).also { it.pollIntervalMs = 0L; it.maxPollAttempts = 2 }
 
+        vm.selectChannel("WECHAT")
         vm.setAgreementChecked(true)
         vm.onBuyClick()
         advanceUntilIdle()
@@ -278,6 +289,7 @@ class RealPaymentLauncherTest {
             entitlementSyncer = FakeSyncer(cache, "FREE"),
             entitlementCache = cache,
         ).also { it.pollIntervalMs = 0L; it.maxPollAttempts = 2 }
+        vm2.selectChannel("WECHAT")
         vm2.setAgreementChecked(true)
         vm2.onBuyClick()
         advanceUntilIdle()
@@ -298,6 +310,7 @@ class RealPaymentLauncherTest {
             entitlementSyncer = FakeSyncer(cachePaid, "PRO"),
             entitlementCache = cachePaid,
         ).also { it.pollIntervalMs = 0L; it.maxPollAttempts = 2 }
+        vmPaid.selectChannel("WECHAT")
         vmPaid.setAgreementChecked(true)
         vmPaid.onBuyClick()
         advanceUntilIdle()

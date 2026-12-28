@@ -166,11 +166,37 @@ class PaywallViewModelTest {
     }
 
     @Test
-    fun `默认选中 PRO 档位与 YEAR 年卡周期`() = runTest {
+    fun `默认选中 PRO 档位、YEAR 年卡周期与 ALIPAY 支付渠道`() = runTest {
         val vm = createVm()
         advanceUntilIdle()
         assertEquals(Tier.PRO, vm.uiState.value.selectedTier)
         assertEquals(BillingPeriod.YEAR, vm.uiState.value.selectedPeriod)
+        assertEquals("ALIPAY", vm.uiState.value.paymentChannel)
+        vm.selectChannel("WECHAT")
+        assertEquals("WECHAT", vm.uiState.value.paymentChannel)
+    }
+
+    @Test
+    fun `支付宝取消 6001 立即停止确认并提示已取消支付，不触发轮询`() = runTest {
+        val orderApi = FakeOrderApi()
+        val launcher = FakePaymentLauncher().apply {
+            result = PaymentLaunchResult.Cancelled("已取消支付")
+        }
+        val vm = createVm(loggedIn = true, orderApi = orderApi, paymentLauncher = launcher)
+        advanceUntilIdle()
+        val events = mutableListOf<PaywallEvent>()
+        val job = launch { vm.events.collect { events.add(it) } }
+
+        vm.setAgreementChecked(true)
+        vm.onBuyClick()
+        advanceUntilIdle()
+
+        assertEquals(1, orderApi.createOrderCalls)
+        assertEquals("ALIPAY", orderApi.lastCreateRequest?.channel)
+        assertEquals(0, orderApi.syncCalls)
+        assertFalse(vm.uiState.value.isPurchasing)
+        assertTrue(events.any { it is PaywallEvent.Toast && it.message == "已取消支付" })
+        job.cancel()
     }
 
     @Test

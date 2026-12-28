@@ -17,6 +17,7 @@ interface PaymentLauncher {
 
 sealed interface PaymentLaunchResult {
     data object Launched : PaymentLaunchResult
+    data class Cancelled(val message: String) : PaymentLaunchResult
     data class Failed(val message: String) : PaymentLaunchResult
 }
 

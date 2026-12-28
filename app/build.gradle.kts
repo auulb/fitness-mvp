@@ -43,8 +43,8 @@ android {
         applicationId = "com.fitness.mvp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.01"
+        versionCode = 2
+        versionName = "0.02"
         buildConfigField("String", "ICP_FILING_NUMBER", "\"${(project.findProperty("icpFilingNumber") as String?) ?: System.getenv("ICP_FILING_NUMBER") ?: "京ICP备XXXXXXXX号"}\"")
         buildConfigField("String", "SUPPORT_EMAIL", "\"${(project.findProperty("supportEmail") as String?) ?: System.getenv("SUPPORT_EMAIL") ?: ""}\"")
 

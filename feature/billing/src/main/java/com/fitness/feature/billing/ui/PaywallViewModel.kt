@@ -56,7 +56,7 @@ data class PaywallUiState(
     val isPurchasing: Boolean = false,
     val purchaseStatusText: String? = null,
     val showLoginSheet: Boolean = false,
-    val paymentChannel: String = "WECHAT",
+    val paymentChannel: String = "ALIPAY",
 ) {
     val maxValidNow: Boolean get() = currentTier == Tier.MAX
     val isProPurchaseBlocked: Boolean get() = selectedTier == Tier.PRO && maxValidNow
@@ -218,6 +218,11 @@ class PaywallViewModel @Inject constructor(
                     CreateOrderRequest(productCode = productCode, channel = state.paymentChannel),
                 )
                 when (val launched = paymentLauncher.launch(order)) {
+                    is PaymentLaunchResult.Cancelled -> {
+                        _uiState.update { it.copy(isPurchasing = false, purchaseStatusText = null) }
+                        _events.send(PaywallEvent.Toast(launched.message))
+                        return@launch
+                    }
                     is PaymentLaunchResult.Failed -> {
                         _uiState.update { it.copy(isPurchasing = false, purchaseStatusText = null) }
                         _events.send(PaywallEvent.Toast(launched.message))

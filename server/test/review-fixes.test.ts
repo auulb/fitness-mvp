@@ -269,6 +269,12 @@ describe('Review A4: 支付宝回调空串剔除与 seller_id 强制核对', () 
     };
     expect(loadAlipayGatewayConfig(baseEnv)).toBeNull();
     expect(loadAlipayGatewayConfig({ ...baseEnv, ALIPAY_SELLER_ID: sellerId })).not.toBeNull();
+    const sandboxCfg = loadAlipayGatewayConfig({
+      ...baseEnv,
+      ALIPAY_SELLER_ID: sellerId,
+      ALIPAY_GATEWAY_URL: 'https://openapi-sandbox.dl.alipaydev.com/gateway.do',
+    });
+    expect(sandboxCfg?.gatewayUrl).toBe('https://openapi-sandbox.dl.alipaydev.com/gateway.do');
   });
 });
 

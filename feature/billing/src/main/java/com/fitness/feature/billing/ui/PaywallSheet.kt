@@ -237,6 +237,14 @@ fun PaywallSheet(
                     )
                 }
 
+                if (state.selectedTier != Tier.FREE) {
+                    PaymentChannelRow(
+                        selectedChannel = state.paymentChannel,
+                        onSelect = viewModel::selectChannel,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
                 val accent = if (state.selectedTier == Tier.MAX) FitnessMaxAccent else FitnessAccent
                 val priceYuan = state.selectedTier.let {
                     priceText(state.priceFenFor(it, state.selectedPeriod))
@@ -543,6 +551,73 @@ private fun AgreementRow(
             color = FitnessTextMuted,
             modifier = Modifier.padding(top = 3.dp),
         )
+    }
+}
+
+@Composable
+private fun PaymentChannelRow(
+    selectedChannel: String,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "支付方式",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = FitnessTextMuted,
+            modifier = Modifier.padding(end = 2.dp),
+        )
+        ChannelChip(
+            label = "支付宝",
+            selected = selectedChannel == "ALIPAY",
+            accent = Color(0xFF1677FF),
+            onClick = { onSelect("ALIPAY") },
+            modifier = Modifier.weight(1f).testTag("paywall_channel_ALIPAY"),
+        )
+        ChannelChip(
+            label = "微信支付",
+            selected = selectedChannel == "WECHAT",
+            accent = Color(0xFF07C160),
+            onClick = { onSelect("WECHAT") },
+            modifier = Modifier.weight(1f).testTag("paywall_channel_WECHAT"),
+        )
+    }
+}
+
+@Composable
+private fun ChannelChip(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        color = if (selected) accent.copy(alpha = 0.16f) else FitnessSurface,
+        shape = RoundedCornerShape(10.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.2.dp,
+            color = if (selected) accent else FitnessOutline,
+        ),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (selected) "✓ $label" else label,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) FitnessTextPrimary else FitnessTextMuted,
+            )
+        }
     }
 }
 
