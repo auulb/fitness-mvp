@@ -40,7 +40,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -57,6 +59,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.core.database.entitlement.Tier
 import com.fitness.core.database.entity.WorkoutRecordEntity
+import com.fitness.feature.analytics.AnalyticsDashboardScreen
+import com.fitness.feature.analytics.PeriodReportScreen
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -71,6 +75,15 @@ fun StatsScreen(
     viewModel: StatsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showPeriodReport by remember { mutableStateOf(false) }
+
+    if (showPeriodReport && state.selectedTab == StatsTab.STATS) {
+        PeriodReportScreen(
+            onBack = { showPeriodReport = false },
+            modifier = modifier,
+        )
+        return
+    }
 
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -82,23 +95,26 @@ fun StatsScreen(
 
         TabRow(selectedTabIndex = if (state.selectedTab == StatsTab.COMPLETION) 0 else 1) {
             Tab(selected = state.selectedTab == StatsTab.COMPLETION, onClick = { viewModel.selectTab(StatsTab.COMPLETION) }, text = { Text("打卡完成") })
-            Tab(selected = state.selectedTab == StatsTab.STATS, onClick = { viewModel.selectTab(StatsTab.STATS) }, text = { Text("统计") })
+            Tab(selected = state.selectedTab == StatsTab.STATS, onClick = { viewModel.selectTab(StatsTab.STATS) }, text = { Text("统计看板") })
         }
 
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            if (state.selectedTab == StatsTab.COMPLETION) {
+        if (state.selectedTab == StatsTab.COMPLETION) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 CompletionTab(
                     record = state.completionRecord,
                     streakDays = state.stats.streakDays,
                     planName = state.completionRecord?.let { state.planNames[it.planSlug] ?: it.planSlug },
                     onSwitchToStats = { viewModel.selectTab(StatsTab.STATS) },
                 )
-            } else {
-                StatsTabContent(state = state, onShowPaywall = onShowPaywall, onCloudBackupClick = onCloudBackupClick, isLoggedIn = isLoggedIn)
             }
+        } else {
+            AnalyticsDashboardScreen(
+                onOpenPeriodReport = { showPeriodReport = true },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
