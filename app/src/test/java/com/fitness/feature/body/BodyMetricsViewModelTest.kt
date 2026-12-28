@@ -122,7 +122,16 @@ class BodyMetricsViewModelTest {
         // Delete entry
         viewModel.deleteEntry(saved.first().id)
         testDispatcher.scheduler.advanceUntilIdle()
+        awaitCondition { db.bodyMetricDao().getAllAscending().isEmpty() }
         assertTrue(db.bodyMetricDao().getAllAscending().isEmpty())
+    }
+
+    private suspend fun awaitCondition(timeoutMs: Long = 5_000L, predicate: suspend () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!predicate() && System.currentTimeMillis() < deadline) {
+            testDispatcher.scheduler.advanceUntilIdle()
+            Thread.sleep(10L)
+        }
     }
 
     @Test
@@ -143,6 +152,7 @@ class BodyMetricsViewModelTest {
 
         viewModel.confirmCsvImport()
         testDispatcher.scheduler.advanceUntilIdle()
+        awaitCondition { viewModel.uiState.value.pendingImportPreview == null }
         assertNull(viewModel.uiState.value.pendingImportPreview)
 
         val rowsAfterFirst = db.bodyMetricDao().getAllAscending()
@@ -155,8 +165,13 @@ class BodyMetricsViewModelTest {
             2026-12-01,71.5,kg,15.8,修正,uuid-1
         """.trimIndent()
         viewModel.previewCsvRaw(updatedCsv, zoneId = ZoneOffset.UTC)
+        testDispatcher.scheduler.advanceUntilIdle()
+        awaitCondition { viewModel.uiState.value.pendingImportPreview != null }
         viewModel.confirmCsvImport()
         testDispatcher.scheduler.advanceUntilIdle()
+        awaitCondition {
+            db.bodyMetricDao().getAllAscending().firstOrNull { it.uuid == "uuid-1" }?.weightKg == 71.5
+        }
 
         val rowsAfterSecond = db.bodyMetricDao().getAllAscending()
         assertEquals(2, rowsAfterSecond.size)

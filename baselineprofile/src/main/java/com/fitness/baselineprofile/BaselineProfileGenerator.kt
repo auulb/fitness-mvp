@@ -21,7 +21,7 @@ class BaselineProfileGenerator {
         startActivityAndWait()
         grantPrivacyConsentIfNeeded()
 
-        listOf("动作", "计划", "我的", "首页").forEach { label ->
+        listOf("动作", "历史", "我的", "训练").forEach { label ->
             device.findObject(By.text(label))?.click()
             device.waitForIdle()
             grantPrivacyConsentIfNeeded()

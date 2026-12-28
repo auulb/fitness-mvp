@@ -31,6 +31,9 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -38,6 +41,8 @@ import java.time.ZonedDateTime
 class WorkoutLoggerViewModelTest {
 
     private lateinit var db: FitnessDatabase
+    private lateinit var queryExecutor: ExecutorService
+    private lateinit var txExecutor: ExecutorService
     private lateinit var prefs: LocalPreferencesStore
     private lateinit var repo: WorkoutLoggerRepository
     private val zone = ZoneId.of("Asia/Shanghai")
@@ -64,8 +69,12 @@ class WorkoutLoggerViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         context.getSharedPreferences("fitness_local_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        queryExecutor = Executors.newSingleThreadExecutor()
+        txExecutor = Executors.newSingleThreadExecutor()
         db = Room.inMemoryDatabaseBuilder(context, FitnessDatabase::class.java)
             .allowMainThreadQueries()
+            .setQueryExecutor(queryExecutor)
+            .setTransactionExecutor(txExecutor)
             .build()
         prefs = LocalPreferencesStore(context)
         repo = WorkoutLoggerRepository(db)
@@ -73,6 +82,10 @@ class WorkoutLoggerViewModelTest {
 
     @After
     fun tearDown() {
+        txExecutor.shutdown()
+        txExecutor.awaitTermination(5, TimeUnit.SECONDS)
+        queryExecutor.shutdown()
+        queryExecutor.awaitTermination(5, TimeUnit.SECONDS)
         db.close()
         Dispatchers.resetMain()
     }
