@@ -64,6 +64,7 @@ import com.fitness.feature.home.plan.PlanGuideCard
 import com.fitness.feature.home.plan.TemplateColors
 import com.fitness.feature.home.plan.TemplateFolderManagerSheet
 import com.fitness.feature.home.plan.TemplateOrganizationViewModel
+import com.fitness.feature.settings.storage.BackupReminderBanner
 
 @Composable
 fun HomeScreen(
@@ -146,6 +147,9 @@ fun HomeScreen(
                 }
             }
         }
+
+        // 非驻留本地备份提醒（零后台服务，打开首页或恢复前台时评估）
+        BackupReminderBanner(onGoToBackup = onNavigateToProfile)
 
         // 今日训练卡片
         Card(

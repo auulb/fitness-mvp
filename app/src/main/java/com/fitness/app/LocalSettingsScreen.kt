@@ -39,6 +39,7 @@ import com.fitness.app.backup.ImportMode
 import com.fitness.app.backup.WeekStartDay
 import com.fitness.core.database.entity.MeasurementType
 import com.fitness.core.ui.theme.ThemeMode
+import com.fitness.feature.settings.storage.StorageAndBackupSections
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -50,14 +51,6 @@ fun LocalSettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmReplace by remember { mutableStateOf(false) }
     var showCreateExerciseDialog by remember { mutableStateOf(false) }
-
-    val exportJsonLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri -> if (uri != null) viewModel.exportJsonToUri(uri) }
-
-    val importJsonLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) viewModel.readJsonForPreview(uri) }
 
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -240,38 +233,8 @@ fun LocalSettingsScreen(
             }
         }
 
-        // JSON 全量备份与恢复（SAF）
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "JSON 全量备份 / 恢复（schema v1）",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "包含自定义动作、置顶/备注覆盖、自定义计划、逐组训练明细与偏好设置；导入前先校验并预览摘要，单事务失败整体回滚。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        enabled = !state.isBusy,
-                        onClick = { exportJsonLauncher.launch("fitness_backup_v1.json") },
-                    ) {
-                        Text("导出 JSON 备份")
-                    }
-                    OutlinedButton(
-                        enabled = !state.isBusy,
-                        onClick = { importJsonLauncher.launch(arrayOf("application/json", "*/*")) },
-                    ) {
-                        Text("从 JSON 恢复")
-                    }
-                }
-            }
-        }
+        // 整库 .db 备份/恢复、JSON v2 全量（兼容 v1）、细粒度片段、备份提醒与存储透明面板
+        StorageAndBackupSections()
 
         // CSV 逐组流水导出（SAF，UTF-8 BOM）
         Card(modifier = Modifier.fillMaxWidth()) {

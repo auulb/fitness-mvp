@@ -150,6 +150,14 @@ class LocalSettingsViewModel @Inject constructor(
                     } ?: error("无法写入目标文件")
                 }
             }
+            if (result.isSuccess) {
+                preferencesStore.update {
+                    it.copy(
+                        lastBackupEpochMs = System.currentTimeMillis(),
+                        workoutsSinceBackup = 0,
+                    )
+                }
+            }
             localState.value = localState.value.copy(
                 isBusy = false,
                 message = result.fold(

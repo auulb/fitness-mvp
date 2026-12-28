@@ -119,6 +119,8 @@ data class AppPreferences(
     val analyticsCardOrder: List<String> = DEFAULT_ANALYTICS_CARD_ORDER,
     val lastBackupEpochMs: Long = 0L,
     val workoutsSinceBackup: Int = 0,
+    val backupReminderDays: Int = 7,
+    val backupReminderWorkouts: Int = 5,
 ) {
     fun toBackupPreferences(): BackupPreferences = BackupPreferences(
         hideAnimations = hideAnimations,
@@ -213,6 +215,8 @@ class LocalPreferencesStore @Inject constructor(
             analyticsCardOrder = cardOrder,
             lastBackupEpochMs = prefs.getLong(KEY_LAST_BACKUP_EPOCH_MS, 0L),
             workoutsSinceBackup = prefs.getInt(KEY_WORKOUTS_SINCE_BACKUP, 0),
+            backupReminderDays = prefs.getInt(KEY_BACKUP_REMINDER_DAYS, 7),
+            backupReminderWorkouts = prefs.getInt(KEY_BACKUP_REMINDER_WORKOUTS, 5),
         )
     }
 
@@ -242,6 +246,8 @@ class LocalPreferencesStore @Inject constructor(
             .putString(KEY_ANALYTICS_CARD_ORDER, value.analyticsCardOrder.joinToString(","))
             .putLong(KEY_LAST_BACKUP_EPOCH_MS, value.lastBackupEpochMs)
             .putInt(KEY_WORKOUTS_SINCE_BACKUP, value.workoutsSinceBackup)
+            .putInt(KEY_BACKUP_REMINDER_DAYS, value.backupReminderDays)
+            .putInt(KEY_BACKUP_REMINDER_WORKOUTS, value.backupReminderWorkouts)
             .apply()
     }
 
@@ -271,5 +277,7 @@ class LocalPreferencesStore @Inject constructor(
         private const val KEY_ANALYTICS_CARD_ORDER = "analytics_card_order"
         private const val KEY_LAST_BACKUP_EPOCH_MS = "last_backup_epoch_ms"
         private const val KEY_WORKOUTS_SINCE_BACKUP = "workouts_since_backup"
+        private const val KEY_BACKUP_REMINDER_DAYS = "backup_reminder_days"
+        private const val KEY_BACKUP_REMINDER_WORKOUTS = "backup_reminder_workouts"
     }
 }
