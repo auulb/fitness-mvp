@@ -7,13 +7,17 @@ import com.fitness.core.database.dao.PlanDao
 import com.fitness.core.database.dao.SessionDraftDao
 import com.fitness.core.database.dao.TrialUsageDao
 import com.fitness.core.database.dao.WorkoutRecordDao
+import com.fitness.core.database.dao.WorkoutSessionDao
 import com.fitness.core.database.entity.ExerciseEntity
+import com.fitness.core.database.entity.SessionDraftEntity
 import com.fitness.core.database.entity.TrainingPlanEntity
 import com.fitness.core.database.entity.TrialUsageEntity
-import com.fitness.core.database.entity.SessionDraftEntity
+import com.fitness.core.database.entity.WorkoutExerciseEntity
 import com.fitness.core.database.entity.WorkoutRecordEntity
+import com.fitness.core.database.entity.WorkoutSessionEntity
+import com.fitness.core.database.entity.WorkoutSetEntity
 
-/** Room 唯一本地数据库入口（ADR-0002：Room 为本地数据库与 Migration 单一所有者）。 */
+/** Room 唯一本地数据库入口（v0.04：含规范化逐组日志 5 核心表）。 */
 @Database(
     entities = [
         WorkoutRecordEntity::class,
@@ -21,8 +25,11 @@ import com.fitness.core.database.entity.WorkoutRecordEntity
         TrainingPlanEntity::class,
         TrialUsageEntity::class,
         SessionDraftEntity::class,
+        WorkoutSessionEntity::class,
+        WorkoutExerciseEntity::class,
+        WorkoutSetEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class FitnessDatabase : RoomDatabase() {
@@ -31,4 +38,5 @@ abstract class FitnessDatabase : RoomDatabase() {
     abstract fun planDao(): PlanDao
     abstract fun trialUsageDao(): TrialUsageDao
     abstract fun sessionDraftDao(): SessionDraftDao
+    abstract fun workoutSessionDao(): WorkoutSessionDao
 }

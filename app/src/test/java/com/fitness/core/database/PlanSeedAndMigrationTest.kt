@@ -143,6 +143,8 @@ class PlanSeedAndMigrationTest {
         assertFalse(records.first().isSynced)
         assertEquals(80, db.exerciseDao().count())
         assertEquals(16, db.planDao().count())
+        assertNotNull(db.exerciseDao().findByUuid("builtin-ex-1"))
+        assertEquals(0, db.workoutSessionDao().getAllSessions().size)
     }
 
     @Test
@@ -187,7 +189,7 @@ class PlanSeedAndMigrationTest {
 
     private fun openMigrated(file: File): FitnessDatabase {
         return Room.databaseBuilder(context, FitnessDatabase::class.java, file.absolutePath)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .addCallback(ExerciseSeedCallback(context))
             .addCallback(PlanSeedCallback(context))
             .allowMainThreadQueries()

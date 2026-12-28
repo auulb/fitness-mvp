@@ -9,10 +9,13 @@ import kotlinx.serialization.json.Json
 
 private val planDaysJson = Json { ignoreUnknownKeys = true }
 
-/** 预制训练计划（规格 7.1：4 套 Free + 12 套 PRO，Max 差异为自适应计划而非模板）。 */
+/** 预制与自定义训练计划实体（v0.04 扩展：uuid、is_custom、updated_at）。 */
 @Entity(
     tableName = "training_plans",
-    indices = [Index(value = ["slug"], unique = true)],
+    indices = [
+        Index(value = ["slug"], unique = true),
+        Index(value = ["uuid"], unique = true),
+    ],
 )
 data class TrainingPlanEntity(
     @PrimaryKey val id: Int,
@@ -27,6 +30,9 @@ data class TrainingPlanEntity(
     @ColumnInfo(name = "target_audience") val targetAudience: String,
     @ColumnInfo(name = "required_tier") val requiredTier: String,
     @ColumnInfo(name = "days_json") val daysJson: String,
+    @ColumnInfo(name = "uuid", defaultValue = "''") val uuid: String = "builtin-plan-$id",
+    @ColumnInfo(name = "is_custom", defaultValue = "0") val isCustom: Boolean = false,
+    @ColumnInfo(name = "updated_at", defaultValue = "0") val updatedAtEpochMs: Long = 0L,
 ) {
     val isFree: Boolean
         get() = requiredTier == "FREE"

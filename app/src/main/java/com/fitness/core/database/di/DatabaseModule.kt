@@ -5,11 +5,13 @@ import androidx.room.Room
 import com.fitness.core.database.FitnessDatabase
 import com.fitness.core.database.MIGRATION_1_2
 import com.fitness.core.database.MIGRATION_2_3
+import com.fitness.core.database.MIGRATION_3_4
 import com.fitness.core.database.dao.ExerciseDao
 import com.fitness.core.database.dao.PlanDao
 import com.fitness.core.database.dao.SessionDraftDao
 import com.fitness.core.database.dao.TrialUsageDao
 import com.fitness.core.database.dao.WorkoutRecordDao
+import com.fitness.core.database.dao.WorkoutSessionDao
 import com.fitness.core.database.seed.ExerciseSeedCallback
 import com.fitness.core.database.seed.PlanSeedCallback
 import dagger.Module
@@ -27,7 +29,7 @@ object DatabaseModule {
     @Singleton
     fun provideFitnessDatabase(@ApplicationContext context: Context): FitnessDatabase =
         Room.databaseBuilder(context, FitnessDatabase::class.java, "fitness.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .addCallback(ExerciseSeedCallback(context))
             .addCallback(PlanSeedCallback(context))
             .build()
@@ -51,4 +53,7 @@ object DatabaseModule {
 
     @Provides
     fun provideSessionDraftDao(database: FitnessDatabase): SessionDraftDao = database.sessionDraftDao()
+
+    @Provides
+    fun provideWorkoutSessionDao(database: FitnessDatabase): WorkoutSessionDao = database.workoutSessionDao()
 }

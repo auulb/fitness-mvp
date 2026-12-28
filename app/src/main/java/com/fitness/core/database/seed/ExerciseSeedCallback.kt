@@ -13,7 +13,7 @@ import kotlinx.serialization.json.long
 
 /**
  * 首次安装（或首次建库）时在 Room onCreate 事务中原子导入 80 个预置动作。
- * 与数据库同生命周期执行，不阻塞主线程且不产生半导入状态。
+ * v0.04 起为内置动作赋予稳定 uuid（builtin-ex-{id}）以支持无损备份/合并。
  */
 class ExerciseSeedCallback(
     private val context: Context,
@@ -44,35 +44,45 @@ class ExerciseSeedCallback(
                 id, slug, name_zh, body_part, equipment, difficulty, is_free,
                 default_sets, default_reps, rest_seconds,
                 steps_json, mistakes_json, breathing_tip,
-                lottie_asset, thumbnail_asset, substitution_ids_json, secondary_muscles_json
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                lottie_asset, thumbnail_asset, substitution_ids_json, secondary_muscles_json,
+                uuid, measurement_type, is_custom, is_pinned, default_unit, barbell_weight_kg, pinned_note, updated_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """.trimIndent()
 
         db.beginTransaction()
         try {
             db.compileStatement(sql).use { statement ->
-            for (element in array) {
-                val obj = element.jsonObject
-                statement.bindLong(1, obj.getValue("id").jsonPrimitive.long)
-                statement.bindString(2, obj.getValue("slug").jsonPrimitive.content)
-                statement.bindString(3, obj.getValue("name_zh").jsonPrimitive.content)
-                statement.bindString(4, obj.getValue("body_part").jsonPrimitive.content)
-                statement.bindString(5, obj.getValue("equipment").jsonPrimitive.content)
-                statement.bindLong(6, obj.getValue("difficulty").jsonPrimitive.int.toLong())
-                statement.bindLong(7, if (obj.getValue("is_free").jsonPrimitive.boolean) 1L else 0L)
-                statement.bindLong(8, obj.getValue("default_sets").jsonPrimitive.int.toLong())
-                statement.bindLong(9, obj.getValue("default_reps").jsonPrimitive.int.toLong())
-                statement.bindLong(10, obj.getValue("rest_seconds").jsonPrimitive.int.toLong())
-                statement.bindString(11, obj.getValue("steps_json").jsonPrimitive.content)
-                statement.bindString(12, obj.getValue("mistakes_json").jsonPrimitive.content)
-                statement.bindString(13, obj.getValue("breathing_tip").jsonPrimitive.content)
-                statement.bindString(14, obj.getValue("lottie_asset").jsonPrimitive.content)
-                statement.bindString(15, obj.getValue("thumbnail_asset").jsonPrimitive.content)
-                statement.bindString(16, obj.getValue("substitution_ids_json").jsonPrimitive.content)
-                statement.bindString(17, obj.getValue("secondary_muscles_json").jsonPrimitive.content)
-                statement.executeInsert()
-                statement.clearBindings()
-            }
+                for (element in array) {
+                    val obj = element.jsonObject
+                    val id = obj.getValue("id").jsonPrimitive.long
+                    statement.bindLong(1, id)
+                    statement.bindString(2, obj.getValue("slug").jsonPrimitive.content)
+                    statement.bindString(3, obj.getValue("name_zh").jsonPrimitive.content)
+                    statement.bindString(4, obj.getValue("body_part").jsonPrimitive.content)
+                    statement.bindString(5, obj.getValue("equipment").jsonPrimitive.content)
+                    statement.bindLong(6, obj.getValue("difficulty").jsonPrimitive.int.toLong())
+                    statement.bindLong(7, if (obj.getValue("is_free").jsonPrimitive.boolean) 1L else 0L)
+                    statement.bindLong(8, obj.getValue("default_sets").jsonPrimitive.int.toLong())
+                    statement.bindLong(9, obj.getValue("default_reps").jsonPrimitive.int.toLong())
+                    statement.bindLong(10, obj.getValue("rest_seconds").jsonPrimitive.int.toLong())
+                    statement.bindString(11, obj.getValue("steps_json").jsonPrimitive.content)
+                    statement.bindString(12, obj.getValue("mistakes_json").jsonPrimitive.content)
+                    statement.bindString(13, obj.getValue("breathing_tip").jsonPrimitive.content)
+                    statement.bindString(14, obj.getValue("lottie_asset").jsonPrimitive.content)
+                    statement.bindString(15, obj.getValue("thumbnail_asset").jsonPrimitive.content)
+                    statement.bindString(16, obj.getValue("substitution_ids_json").jsonPrimitive.content)
+                    statement.bindString(17, obj.getValue("secondary_muscles_json").jsonPrimitive.content)
+                    statement.bindString(18, "builtin-ex-$id")
+                    statement.bindString(19, obj["measurement_type"]?.jsonPrimitive?.content ?: "STRENGTH")
+                    statement.bindLong(20, 0L)
+                    statement.bindLong(21, 0L)
+                    statement.bindString(22, "KG")
+                    statement.bindDouble(23, 20.0)
+                    statement.bindString(24, "")
+                    statement.bindLong(25, 0L)
+                    statement.executeInsert()
+                    statement.clearBindings()
+                }
             }
             db.setTransactionSuccessful()
         } finally {
