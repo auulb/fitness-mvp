@@ -18,6 +18,10 @@ object FitnessRoutes {
     const val ADAPTIVE_PLAN = "adaptive_plan"
     const val BODY_METRICS = "body_metrics"
     const val DIET = "diet"
+    const val HIIT_TIMER = "hiit_timer"
+    const val CARDIO_LOG = "cardio_log"
+    const val RM_CALCULATOR = "rm_calculator"
+    const val MEMOS = "memos"
 
     const val ARG_GOAL = "goal"
     const val PLAN_LIBRARY_PATTERN = "$PLAN_LIBRARY?$ARG_GOAL={$ARG_GOAL}"
