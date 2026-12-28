@@ -56,4 +56,27 @@ interface ToolDao {
 
     @Query("DELETE FROM training_memos")
     suspend fun deleteAllMemos()
+
+    // 最近有氧项目（供有氧工具常用/最近置顶）
+    @Query(
+        """
+        SELECT cardio_activity FROM workout_sessions
+        WHERE is_draft = 0 AND session_type = 'CARDIO'
+          AND cardio_activity IS NOT NULL AND cardio_activity != ''
+        ORDER BY COALESCE(finished_at, started_at) DESC, id DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeRecentCardioActivities(limit: Int = 50): Flow<List<String>>
+
+    @Query(
+        """
+        SELECT cardio_activity FROM workout_sessions
+        WHERE is_draft = 0 AND session_type = 'CARDIO'
+          AND cardio_activity IS NOT NULL AND cardio_activity != ''
+        ORDER BY COALESCE(finished_at, started_at) DESC, id DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getRecentCardioActivities(limit: Int = 50): List<String>
 }
