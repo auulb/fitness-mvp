@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +54,11 @@ import com.fitness.feature.home.adaptive.AdaptivePlanScreen
 import com.fitness.feature.home.plan.PlanDetailScreen
 import com.fitness.feature.home.plan.PlanLibraryScreen
 import com.fitness.feature.workout.navigation.ExerciseLibraryNavHost
+import com.fitness.feature.workout.timer.ActiveWorkoutState
+import com.fitness.feature.workout.timer.ActiveWorkoutTracker
+import com.fitness.feature.workout.timer.WorkoutNotificationTimer
+import com.fitness.feature.workout.ui.logger.WorkoutLoggerRepository
+import com.fitness.feature.workout.ui.logger.components.ActiveWorkoutBar
 import com.fitness.feature.workout.ui.session.WorkoutSessionScreen
 import com.fitness.feature.workout.ui.stats.StatsScreen
 import kotlinx.coroutines.launch
@@ -69,17 +75,27 @@ private fun NavHostController.switchBottomTab(route: String) {
 @Composable
 fun FitnessApp(
     preferencesStore: LocalPreferencesStore? = null,
+    activeWorkoutTracker: ActiveWorkoutTracker? = null,
+    workoutLoggerRepository: WorkoutLoggerRepository? = null,
 ) {
     val navController = rememberNavController()
+    val context = LocalContext.current
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val currentBaseRoute = currentRoute?.substringBefore("?")
+    val isInWorkoutSession = currentRoute.orEmpty().startsWith(FitnessRoutes.WORKOUT_SESSION)
     val showChrome = AppNavigationSpec.bottomTabs.any { it.route == currentBaseRoute }
 
     val prefs by if (preferencesStore != null) {
         preferencesStore.preferences.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(AppPreferences()) }
+    }
+
+    val activeWorkout by if (activeWorkoutTracker != null) {
+        activeWorkoutTracker.state.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(ActiveWorkoutState()) }
     }
 
     var showStartSheet by remember { mutableStateOf(false) }
@@ -96,15 +112,42 @@ fun FitnessApp(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (showChrome) {
-                NavigationBar {
-                    AppNavigationSpec.bottomTabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentBaseRoute == tab.route,
-                            onClick = { navController.switchBottomTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                        )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (activeWorkoutTracker != null && activeWorkout.isActive && !isInWorkoutSession) {
+                    ActiveWorkoutBar(
+                        activeState = activeWorkout,
+                        tracker = activeWorkoutTracker,
+                        onResume = {
+                            val planId = activeWorkout.planId
+                            val dayIndex = activeWorkout.dayIndex
+                            if (planId != null && planId > 0 && dayIndex != null && dayIndex > 0) {
+                                navController.navigate(FitnessRoutes.workoutSession(planId, dayIndex)) {
+                                    launchSingleTop = true
+                                }
+                            } else {
+                                showMessage("已定位草稿「${activeWorkout.title.ifBlank { "自由训练" }}」，请在计划或自由力量入口继续")
+                            }
+                        },
+                        onConfirmDiscard = {
+                            scope.launch {
+                                workoutLoggerRepository?.deleteAllDrafts()
+                                WorkoutNotificationTimer.cancel(context)
+                                activeWorkoutTracker.clear()
+                                showMessage("已放弃未完成的训练草稿")
+                            }
+                        },
+                    )
+                }
+                if (showChrome) {
+                    NavigationBar {
+                        AppNavigationSpec.bottomTabs.forEach { tab ->
+                            NavigationBarItem(
+                                selected = currentBaseRoute == tab.route,
+                                onClick = { navController.switchBottomTab(tab.route) },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                            )
+                        }
                     }
                 }
             }
@@ -203,6 +246,7 @@ fun FitnessApp(
                             popUpTo(FitnessRoutes.HOME)
                         }
                     },
+                    activeWorkoutTracker = activeWorkoutTracker,
                 )
             }
             composable(

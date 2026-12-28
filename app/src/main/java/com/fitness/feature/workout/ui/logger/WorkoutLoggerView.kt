@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -35,7 +36,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -72,12 +72,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fitness.app.backup.ButtonSize
 import com.fitness.app.backup.InputColumnOrder
+import com.fitness.core.database.entity.ExerciseEntity
 import com.fitness.core.database.entity.SetSide
 import com.fitness.core.database.entity.SetType
 import com.fitness.core.tools.OneRepMaxCalculator
 import com.fitness.feature.workout.ui.components.ExerciseLottie
+import com.fitness.feature.workout.ui.logger.components.AlternativeSwapSheet
+import com.fitness.feature.workout.ui.logger.components.ExerciseDetailQuickDialog
+import com.fitness.feature.workout.ui.logger.components.ExerciseGearAction
+import com.fitness.feature.workout.ui.logger.components.ExerciseGearMenuButton
+import com.fitness.feature.workout.ui.logger.components.MeasurementTypePickerDialog
+import com.fitness.feature.workout.ui.logger.components.MultiSelectExerciseSheet
 import com.fitness.feature.workout.ui.logger.components.PlateCalculatorDrawer
+import com.fitness.feature.workout.ui.logger.components.ReorderExercisesDialog
+import com.fitness.feature.workout.ui.logger.components.RestTimerBar
 import com.fitness.feature.workout.ui.logger.components.SessionTimeEditDialog
+import com.fitness.feature.workout.ui.logger.components.SetRestDurationDialog
 import com.fitness.feature.workout.ui.logger.components.SingleSessionExportSheet
 import com.fitness.feature.workout.ui.logger.components.StrengthNumericKeyboard
 import kotlinx.coroutines.launch
@@ -109,6 +119,17 @@ fun WorkoutLoggerView(
 
     var noteEditTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var noteDraft by remember { mutableStateOf("") }
+
+    // 8 项齿轮菜单 / 批量加动作 / 统一设置休息时间 弹窗状态
+    var showDetailDialogFor by remember { mutableStateOf<Pair<LoggerExerciseBlock, ExerciseEntity?>?>(null) }
+    var showMeasurementTypeDialogIdx by remember { mutableStateOf<Int?>(null) }
+    var showRestDialogForIdx by remember { mutableStateOf<Int?>(null) }
+    var showUniformRestDialog by remember { mutableStateOf(false) }
+    var showAlternativesSheetFor by remember { mutableStateOf<Triple<Int, String, List<ExerciseEntity>>?>(null) }
+    var showReorderDialog by remember { mutableStateOf(false) }
+    var showMultiSelectSheet by remember { mutableStateOf(false) }
+    var allActiveExercises by remember { mutableStateOf<List<ExerciseEntity>>(emptyList()) }
+    var deleteExerciseConfirmIdx by remember { mutableStateOf<Int?>(null) }
 
     fun feedback() {
         if (state.vibrateOnButton) {
@@ -206,6 +227,113 @@ fun WorkoutLoggerView(
         )
     }
 
+    // 齿轮菜单 / 批量加动作 / 统一休息弹窗
+    showDetailDialogFor?.let { (block, entity) ->
+        ExerciseDetailQuickDialog(
+            exercise = entity,
+            fallbackBlock = block,
+            onDismiss = { showDetailDialogFor = null },
+        )
+    }
+
+    showMeasurementTypeDialogIdx?.let { exIdx ->
+        val ex = state.exercises.getOrNull(exIdx)
+        if (ex != null) {
+            MeasurementTypePickerDialog(
+                current = ex.measurementType,
+                exerciseName = ex.name,
+                onSelect = { viewModel.setMeasurementTypeForExercise(exIdx, it) },
+                onDismiss = { showMeasurementTypeDialogIdx = null },
+            )
+        } else {
+            showMeasurementTypeDialogIdx = null
+        }
+    }
+
+    showRestDialogForIdx?.let { exIdx ->
+        val ex = state.exercises.getOrNull(exIdx)
+        if (ex != null) {
+            SetRestDurationDialog(
+                title = "设组间休息 · ${ex.name}",
+                subtitle = "仅影响当前训练会话内该动作的休息时长",
+                initialSeconds = ex.restSeconds,
+                onConfirm = { sec -> viewModel.setRestSecondsForExercise(exIdx, sec) },
+                onDismiss = { showRestDialogForIdx = null },
+            )
+        } else {
+            showRestDialogForIdx = null
+        }
+    }
+
+    if (showUniformRestDialog) {
+        SetRestDurationDialog(
+            title = "统一设置休息时间",
+            subtitle = "一键更新本场全部 ${state.exercises.size} 个动作的组间休息秒数",
+            initialSeconds = state.currentExercise?.restSeconds ?: 90,
+            onConfirm = { sec -> viewModel.applyUniformRestSeconds(sec) },
+            onDismiss = { showUniformRestDialog = false },
+        )
+    }
+
+    showAlternativesSheetFor?.let { (exIdx, exName, alts) ->
+        AlternativeSwapSheet(
+            exerciseName = exName,
+            alternatives = alts,
+            onSwapTo = { alt ->
+                feedback()
+                viewModel.replaceExerciseWith(exIdx, alt)
+            },
+            onOpenFullReplace = onSwapExercise,
+            onDismiss = { showAlternativesSheetFor = null },
+        )
+    }
+
+    if (showReorderDialog) {
+        ReorderExercisesDialog(
+            exercises = state.exercises,
+            onMove = { from, to -> feedback(); viewModel.moveExercise(from, to) },
+            onDismiss = { showReorderDialog = false },
+        )
+    }
+
+    if (showMultiSelectSheet) {
+        MultiSelectExerciseSheet(
+            exercises = allActiveExercises,
+            onAddSelected = { selected, groupAsSuperset ->
+                feedback()
+                scope.launch {
+                    viewModel.addExercisesBatch(selected, groupAsSuperset)
+                }
+            },
+            onDismiss = { showMultiSelectSheet = false },
+        )
+    }
+
+    deleteExerciseConfirmIdx?.let { exIdx ->
+        val ex = state.exercises.getOrNull(exIdx)
+        if (ex != null) {
+            AlertDialog(
+                onDismissRequest = { deleteExerciseConfirmIdx = null },
+                title = { Text("删除动作「${ex.name}」？", fontWeight = FontWeight.Bold) },
+                text = { Text("将从本场训练中移除该动作及其所有组记录。") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            feedback()
+                            viewModel.deleteExerciseAt(exIdx)
+                            deleteExerciseConfirmIdx = null
+                        },
+                    ) { Text("删除", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deleteExerciseConfirmIdx = null }) { Text("取消") }
+                },
+            )
+        } else {
+            deleteExerciseConfirmIdx = null
+        }
+    }
+
     noteEditTarget?.let { (exIdx, setIdx) ->
         AlertDialog(
             onDismissRequest = { noteEditTarget = null },
@@ -291,16 +419,18 @@ fun WorkoutLoggerView(
                 )
             }
 
-            // 动作切换胶囊
+            // 动作切换胶囊 + 多选批量加动作入口
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 state.exercises.forEachIndexed { idx, ex ->
                     val selected = idx == state.currentExerciseIndex
+                    val supersetPrefix = ex.supersetGroup?.let { "[S$it] " }.orEmpty()
                     Surface(
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(16.dp),
@@ -309,7 +439,7 @@ fun WorkoutLoggerView(
                             .clickable { feedback(); viewModel.selectExercise(idx) },
                     ) {
                         Text(
-                            text = "${idx + 1}. ${ex.name} (${ex.doneSetCount}/${ex.sets.size})",
+                            text = "$supersetPrefix${idx + 1}. ${ex.name} (${ex.doneSetCount}/${ex.sets.size})",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -317,16 +447,73 @@ fun WorkoutLoggerView(
                         )
                     }
                 }
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            feedback()
+                            scope.launch {
+                                allActiveExercises = viewModel.loadAllActiveExercises()
+                                showMultiSelectSheet = true
+                            }
+                        }
+                        .testTag("logger_add_exercises_button"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "加动作",
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = "加动作",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
             }
 
             val currentEx = state.currentExercise
             if (currentEx != null) {
-                // 紧凑示范与指标速览卡片
+                val activeIdx = state.currentExerciseIndex
+                // 紧凑示范与指标速览卡片（含 8 项动作齿轮菜单）
                 ExerciseOverviewCard(
                     block = currentEx,
                     state = state,
                     onSwapExercise = onSwapExercise,
                     onCustomizeExercise = onCustomizeExercise,
+                    onGearAction = { action ->
+                        feedback()
+                        when (action) {
+                            ExerciseGearAction.VIEW_DETAIL -> {
+                                scope.launch {
+                                    val detail = viewModel.loadExerciseDetail(currentEx.exerciseId)
+                                    showDetailDialogFor = currentEx to detail
+                                }
+                            }
+                            ExerciseGearAction.TOGGLE_UNIT -> viewModel.toggleUnitForExercise(activeIdx)
+                            ExerciseGearAction.CHANGE_MEASUREMENT_TYPE -> showMeasurementTypeDialogIdx = activeIdx
+                            ExerciseGearAction.SET_REST_SECONDS -> showRestDialogForIdx = activeIdx
+                            ExerciseGearAction.ALTERNATIVES -> {
+                                scope.launch {
+                                    val alts = viewModel.loadAlternativeExercises(activeIdx)
+                                    showAlternativesSheetFor = Triple(activeIdx, currentEx.name, alts)
+                                }
+                            }
+                            ExerciseGearAction.REORDER -> showReorderDialog = true
+                            ExerciseGearAction.REPLACE -> onSwapExercise()
+                            ExerciseGearAction.DELETE -> deleteExerciseConfirmIdx = activeIdx
+                        }
+                    },
                 )
 
                 // 主体内容区：A 手账表格流 vs B 大字版聚焦模式
@@ -371,6 +558,13 @@ fun WorkoutLoggerView(
                         ) { Text("杠铃配片") }
                     }
 
+                    OutlinedButton(
+                        onClick = { feedback(); showUniformRestDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("logger_uniform_rest_button"),
+                    ) { Text("统一设置休息时间（本场全部 ${state.exercises.size} 个动作）", fontSize = 12.sp) }
+
                     Spacer(modifier = Modifier.height(6.dp))
                 }
             } else {
@@ -382,12 +576,18 @@ fun WorkoutLoggerView(
                 }
             }
 
-            // 原生紧凑休息计时条
-            InlineRestBar(
+            // 原生非遮挡双模式紧凑计时条（边缘进度条 + 迷你圆环 + 快捷偏好）
+            RestTimerBar(
                 state = state,
                 onStartRest = { feedback(); viewModel.manualStartRestTimer() },
+                onSubtract15 = { feedback(); viewModel.subtractRest15Seconds() },
                 onAdd15 = { feedback(); viewModel.addRest15Seconds() },
                 onSkip = { feedback(); viewModel.skipRest() },
+                onSelectMode = { feedback(); viewModel.setRestTimerMode(it) },
+                onToggleAutoStart = { feedback(); viewModel.toggleRestAutoStart() },
+                onToggleAdjustUpdatesDefault = { feedback(); viewModel.toggleRestAdjustUpdatesDefault() },
+                onToggleVibrate = { feedback(); viewModel.toggleVibrateOnButton() },
+                onSelectVolume = { feedback(); viewModel.setRestVolumeLevel(it) },
             )
 
             // 自定义力量数字键盘（屏蔽系统输入法）或底栏「完成训练并导出」
@@ -457,6 +657,7 @@ private fun ExerciseOverviewCard(
     state: LoggerUiState,
     onSwapExercise: () -> Unit,
     onCustomizeExercise: () -> Unit,
+    onGearAction: (ExerciseGearAction) -> Unit,
 ) {
     val exVol = state.currentExerciseVolumeSummary
     val currentRow = state.currentSet
@@ -490,6 +691,21 @@ private fun ExerciseOverviewCard(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        block.supersetGroup?.let { group ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                shape = RoundedCornerShape(4.dp),
+                                modifier = Modifier.padding(end = 6.dp),
+                            ) {
+                                Text(
+                                    text = "S$group",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
                         Text(
                             block.name,
                             fontWeight = FontWeight.Bold,
@@ -502,6 +718,12 @@ private fun ExerciseOverviewCard(
                             "休 ${block.restSeconds}s",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 4.dp),
+                        )
+                        ExerciseGearMenuButton(
+                            unit = block.unit,
+                            alternativeCount = block.alternativeExerciseUuids.size,
+                            onAction = onGearAction,
                         )
                     }
                     if (block.pinnedNote.isNotBlank()) {
@@ -1089,57 +1311,6 @@ private fun BigRoundStepper(
                     Text("+", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun InlineRestBar(
-    state: LoggerUiState,
-    onStartRest: () -> Unit,
-    onAdd15: () -> Unit,
-    onSkip: () -> Unit,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = if (state.isResting) "休息倒计时 ${state.restRemainingSeconds}s" else "休息计时未开始",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (state.isResting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!state.isResting) {
-                        TextButton(onClick = onStartRest, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(26.dp)) {
-                            Text("开始", fontSize = 11.sp)
-                        }
-                    }
-                    TextButton(onClick = onAdd15, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(26.dp)) {
-                        Text("+15s", fontSize = 11.sp)
-                    }
-                    TextButton(onClick = onSkip, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(26.dp)) {
-                        Text("跳过", fontSize = 11.sp)
-                    }
-                }
-            }
-            LinearProgressIndicator(
-                progress = {
-                    if (state.restTotalSeconds > 0 && state.isResting) {
-                        (state.restRemainingSeconds.toFloat() / state.restTotalSeconds).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(3.dp),
-            )
         }
     }
 }

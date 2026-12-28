@@ -54,9 +54,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.core.database.entity.ExerciseEntity
+import com.fitness.feature.workout.timer.ActiveWorkoutTracker
+import com.fitness.feature.workout.timer.TimerChimePlayer
+import com.fitness.feature.workout.timer.WorkoutNotificationTimer
 import com.fitness.feature.workout.ui.logger.LoggerExerciseSeed
 import com.fitness.feature.workout.ui.logger.WorkoutLoggerView
 import com.fitness.feature.workout.ui.logger.WorkoutLoggerViewModel
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -67,6 +71,7 @@ fun WorkoutSessionScreen(
     onShowPaywall: () -> Unit,
     onFinished: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    activeWorkoutTracker: ActiveWorkoutTracker? = null,
     viewModel: WorkoutSessionViewModel = hiltViewModel(),
     loggerViewModel: WorkoutLoggerViewModel = hiltViewModel(),
 ) {
@@ -140,8 +145,32 @@ fun WorkoutSessionScreen(
                     seeds = seeds,
                 )
             } else {
-                loggerViewModel.syncExerciseSeeds(seeds)
+                loggerViewModel.syncExerciseSeedsFromDb(seeds)
             }
+        }
+    }
+
+    // 同步全局 ActiveWorkoutTracker，切出训练页后在 App 内展示「继续训练 MM:SS」紧凑状态条
+    LaunchedEffect(loggerState.isInitialized, loggerState.sessionUuid, loggerState.isCompleted, loggerState.isDeleted) {
+        val tracker = activeWorkoutTracker ?: return@LaunchedEffect
+        if (loggerState.isCompleted || loggerState.isDeleted) {
+            tracker.clear()
+            WorkoutNotificationTimer.cancel(context)
+        } else if (loggerState.isInitialized && loggerState.sessionUuid.isNotBlank()) {
+            tracker.activate(
+                sessionUuid = loggerState.sessionUuid,
+                title = loggerState.title,
+                planId = state.planId.takeIf { it > 0 },
+                dayIndex = state.dayIndex.takeIf { it > 0 },
+                baseElapsedSeconds = loggerState.totalElapsedSeconds,
+            )
+            tracker.markReturnedToWorkout()
+        }
+    }
+
+    DisposableEffect(activeWorkoutTracker) {
+        onDispose {
+            activeWorkoutTracker?.markNavigatedAway()
         }
     }
 
@@ -180,6 +209,23 @@ fun WorkoutSessionScreen(
         while (true) {
             viewModel.refreshTimers()
             loggerViewModel.refreshTimers()
+
+            val snap = loggerViewModel.restTimerSnapshot()
+            activeWorkoutTracker?.updateRestSnapshot(if (snap.isRunning) snap else null)
+
+            // 倒计时自然归零触发一次 3 档提示音 + 震动反馈
+            loggerViewModel.consumeRestCompletionCue()?.let { (vibrate, volumeLevel) ->
+                TimerChimePlayer.playRestCompleted(
+                    context = context,
+                    volumeLevel = volumeLevel,
+                    vibrate = vibrate,
+                )
+            }
+
+            // 原生 setUsesChronometer 系统通知栏计时（共用同一锚点时间戳，零多余权限）
+            val activeExName = loggerViewModel.uiState.value.currentExercise?.name.orEmpty()
+            WorkoutNotificationTimer.update(context, snap, activeExName)
+
             delay(500L)
         }
     }
@@ -212,6 +258,8 @@ fun WorkoutSessionScreen(
                         onClick = {
                             showExitDialog = false
                             scope.launch {
+                                activeWorkoutTracker?.clear()
+                                WorkoutNotificationTimer.cancel(context)
                                 loggerViewModel.confirmDeleteSession()
                                 viewModel.discardAndExit()
                                 onBack()
@@ -380,6 +428,8 @@ fun WorkoutSessionScreen(
                         }
                         loggerViewModel.finishSession()
                         viewModel.finishAndSave()
+                        activeWorkoutTracker?.clear()
+                        WorkoutNotificationTimer.cancel(context)
                     }
                 },
                 onExportCsv = {
@@ -396,6 +446,8 @@ fun WorkoutSessionScreen(
                 },
                 onExitAfterDelete = {
                     scope.launch {
+                        activeWorkoutTracker?.clear()
+                        WorkoutNotificationTimer.cancel(context)
                         viewModel.discardAndExit()
                         onBack()
                     }
