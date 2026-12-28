@@ -10,10 +10,13 @@ import kotlinx.serialization.json.Json
 
 private val listJson = Json { ignoreUnknownKeys = true }
 
-/** 动作库标准动作实体（规格 7.2，数据库列名严格对齐规格下划线字段）。 */
+/** 动作库标准与自定义动作实体（v0.04 扩展：uuid、8 种计量类型、置顶/备注/默认单位/杆重）。 */
 @Entity(
     tableName = "exercises",
-    indices = [Index(value = ["slug"], unique = true)],
+    indices = [
+        Index(value = ["slug"], unique = true),
+        Index(value = ["uuid"], unique = true),
+    ],
 )
 data class ExerciseEntity(
     @PrimaryKey val id: Int,
@@ -33,6 +36,14 @@ data class ExerciseEntity(
     @ColumnInfo(name = "thumbnail_asset") val thumbnailAsset: String,
     @ColumnInfo(name = "substitution_ids_json") val substitutionIdsJson: String,
     @ColumnInfo(name = "secondary_muscles_json") val secondaryMusclesJson: String = "[]",
+    @ColumnInfo(name = "uuid", defaultValue = "''") val uuid: String = "builtin-ex-$id",
+    @ColumnInfo(name = "measurement_type", defaultValue = "'STRENGTH'") val measurementType: String = MeasurementType.STRENGTH.name,
+    @ColumnInfo(name = "is_custom", defaultValue = "0") val isCustom: Boolean = false,
+    @ColumnInfo(name = "is_pinned", defaultValue = "0") val isPinned: Boolean = false,
+    @ColumnInfo(name = "default_unit", defaultValue = "'KG'") val defaultUnit: String = WeightUnit.KG.name,
+    @ColumnInfo(name = "barbell_weight_kg", defaultValue = "20.0") val barbellWeightKg: Double = 20.0,
+    @ColumnInfo(name = "pinned_note", defaultValue = "''") val pinnedNote: String = "",
+    @ColumnInfo(name = "updated_at", defaultValue = "0") val updatedAtEpochMs: Long = 0L,
 ) {
     val steps: List<String>
         get() = listJson.decodeFromString(ListSerializer(String.serializer()), stepsJson)
@@ -45,4 +56,7 @@ data class ExerciseEntity(
 
     val substitutionIds: List<Int>
         get() = listJson.decodeFromString(ListSerializer(Int.serializer()), substitutionIdsJson)
+
+    val measurementTypeEnum: MeasurementType
+        get() = MeasurementType.fromNameOrDefault(measurementType)
 }
