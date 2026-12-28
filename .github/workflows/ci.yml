@@ -1,104 +1,73 @@
-name: CI & Release
+name: Android CI & Release
 
 on:
-  push:
-    branches: [main, integration/mvp]
-    tags: ['v*']
   pull_request:
-  workflow_dispatch:
-
-permissions:
-  contents: read
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-jobs:
-  server:
-    name: 后端 typecheck + test
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: postgres
-        ports:
-          # 测试文件默认连接 127.0.0.1:55432（无密码 trust），与本地裸跑 npm test 完全一致
-          - 55432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - name: Install dependencies
-        working-directory: server
-        run: npm ci
-      - name: Typecheck
-        working-directory: server
-        run: npm run typecheck
-      - name: Test (bare npm test, default 55432 databases)
-        working-directory: server
-        run: npm test
+permissions:
+  contents: write
 
+jobs:
   android:
-    name: 安卓单测 + Debug/Release 构建 + Tag 发版
+    name: Build & Release Android APK
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      WECHAT_APP_ID: ${{ vars.WECHAT_APP_ID }}
+    timeout-minutes: 30
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - name: Install Android packages (use preinstalled SDK on ubuntu-latest)
+          java-version: '17'
+
+      - name: Install Android SDK API 35 (no NDK needed)
         run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_DIR="${ANDROID_HOME:-$HOME/Android/Sdk}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
-          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
-          fi
-          echo "sdkmanager: $SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264"
-      - name: Set up Rust toolchain with aarch64-linux-android target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Configure official Maven repos for GitHub runner (skip cross-border mirrors)
+          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure official Maven repos for CI runner
         run: |
           mkdir -p "$HOME/.gradle/init.d"
-          cat > "$HOME/.gradle/init.d/ci-repositories.gradle" <<'EOF'
-          settingsEvaluated { settings ->
-              settings.pluginManagement.repositories.clear()
-              settings.pluginManagement.repositories.google()
-              settings.pluginManagement.repositories.mavenCentral()
-              settings.pluginManagement.repositories.gradlePluginPortal()
-              settings.dependencyResolutionManagement.repositories.clear()
-              settings.dependencyResolutionManagement.repositories.google()
-              settings.dependencyResolutionManagement.repositories.mavenCentral()
+          cat > "$HOME/.gradle/init.d/00-official-repos.gradle.kts" <<'INIT'
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories.apply {
+                  clear()
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+              settings.dependencyResolutionManagement.repositories.apply {
+                  clear()
+                  google()
+                  mavenCentral()
+              }
           }
-          EOF
+          allprojects {
+              tasks.withType<Test>().configureEach {
+                  systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                  systemProperty("robolectric.dependency.repo.id", "central")
+              }
+          }
+          INIT
 
-      - name: Rust unit tests (host)
-        run: cargo test --locked --manifest-path engine/rust/Cargo.toml
-
-      - name: Prepare release signing (optional via Secrets)
+      - name: Prepare release signing keystore (optional)
         id: signing
+        if: github.event_name != 'pull_request'
         env:
           KS_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -122,37 +91,27 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: "Unit tests and assemble (PR: Debug; push/tag: Debug + Release)"
-        env:
-          API_BASE_URL_VAR: ${{ vars.API_BASE_URL }}
-          ICP_VAR: ${{ vars.ICP_FILING_NUMBER }}
-          SUPPORT_EMAIL_VAR: ${{ vars.SUPPORT_EMAIL }}
         run: |
-          ARGS=("-PapiBaseUrl=${API_BASE_URL_VAR:-https://api.example.invalid}")
-          if [ -n "$ICP_VAR" ]; then ARGS+=("-PicpFilingNumber=$ICP_VAR"); fi
-          if [ -n "$SUPPORT_EMAIL_VAR" ]; then ARGS+=("-PsupportEmail=$SUPPORT_EMAIL_VAR"); fi
-          TASKS=(testDebugUnitTest :core:engine:test :app:assembleDebug)
+          TASKS=(:app:testDebugUnitTest :app:assembleDebug)
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             TASKS+=(:app:assembleRelease :app:bundleRelease)
           fi
-          ./gradlew "${TASKS[@]}" "${ARGS[@]}" --stacktrace -Dorg.gradle.internal.http.connectionTimeout=20000 -Dorg.gradle.internal.http.socketTimeout=60000
+          ./gradlew "${TASKS[@]}" --stacktrace -Dorg.gradle.internal.http.connectionTimeout=20000 -Dorg.gradle.internal.http.socketTimeout=60000
 
-      - name: Verify signature and package artifacts
+      - name: Verify artifacts
         run: |
           SDK_DIR="${ANDROID_HOME:-$HOME/Android/Sdk}"
           VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           mkdir -p dist
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            cp app/build/outputs/apk/debug/app-debug.apk "dist/fitness-mvp-${VERSION_NAME}-pr-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/fitness-local-${VERSION_NAME}-pr-debug.apk"
           else
             APK="app/build/outputs/apk/release/app-release.apk"
             "$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
-            if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-              "$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i "md5 digest: fd3570b6f8ad7aaa3f6bed9272154043"
-            fi
             "$SDK_DIR/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^package:|^sdkVersion:|^native-code:"
-            cp "$APK" "dist/fitness-mvp-${VERSION_NAME}.apk"
-            cp app/build/outputs/bundle/release/app-release.aab "dist/fitness-mvp-${VERSION_NAME}.aab"
+            cp "$APK" "dist/fitness-local-${VERSION_NAME}.apk"
+            cp app/build/outputs/bundle/release/app-release.aab "dist/fitness-local-${VERSION_NAME}.aab"
           fi
           ls -lh dist/
 
@@ -178,14 +137,3 @@ jobs:
           files: |
             dist/*.apk
             dist/*.aab
-          body: |
-            ## 安装与版本说明
-            - **Tag**：见本 Release 对应 Git 标签（首个版本 `v0.01`，`versionName = 0.01`）
-            - **包名**：`com.fitness.mvp`（注意：debug 构建带 `.debug` 后缀，与 release 不可互相覆盖安装）
-            - **系统要求**：Android 8.0（API 26）及以上，仅支持 `arm64-v8a`
-            - **正式签名**：使用仓库 Secrets 中的 RSA2048 正式证书签名（证书 MD5 `fd3570b6f8ad7aaa3f6bed9272154043`），与本地正式包可互相覆盖升级（若未配置 Secrets 则回退 debug 签名，见构建日志）
-            - **内含**：`arm64-v8a` Rust 引擎 `.so`（UniFFI，默认 Kotlin 引擎可故障回退）、Baseline Profile、R8 + 资源压缩
-            - **注意事项**：
-              - 后端 API 地址来自仓库 Variable `API_BASE_URL`（未配置时默认 `https://api.example.invalid` 占位，仅本地离线功能可用，登录/支付/同步需部署后端后重新发版）。
-              - 微信 AppID 来自仓库 Variable `WECHAT_APP_ID`；微信开放平台登记的包名须与 `applicationId`（当前 `com.fitness.mvp`）一致，或改用已登记的包名。
-              - 备案号来自仓库 Variable `ICP_FILING_NUMBER`（备案通过后再配置）。
