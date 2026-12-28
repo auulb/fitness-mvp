@@ -53,6 +53,10 @@ import com.fitness.feature.home.HomeScreen
 import com.fitness.feature.home.adaptive.AdaptivePlanScreen
 import com.fitness.feature.home.plan.PlanDetailScreen
 import com.fitness.feature.home.plan.PlanLibraryScreen
+import com.fitness.feature.tools.cardio.CardioScreen
+import com.fitness.feature.tools.hiit.HiitScreen
+import com.fitness.feature.tools.memo.MemoScreen
+import com.fitness.feature.tools.rm.RmCalculatorScreen
 import com.fitness.feature.workout.navigation.ExerciseLibraryNavHost
 import com.fitness.feature.workout.timer.ActiveWorkoutState
 import com.fitness.feature.workout.timer.ActiveWorkoutTracker
@@ -186,8 +190,8 @@ fun FitnessApp(
                             OverflowToolAction.PLAN_LIBRARY -> navController.navigate(FitnessRoutes.planLibrary()) { launchSingleTop = true }
                             OverflowToolAction.ANALYTICS -> navController.navigate(FitnessRoutes.stats()) { launchSingleTop = true }
                             OverflowToolAction.SMART_WIZARD -> navController.navigate(FitnessRoutes.ADAPTIVE_PLAN) { launchSingleTop = true }
-                            OverflowToolAction.RM_CALCULATOR -> showMessage("RM 计算器将在工具包阶段接入")
-                            OverflowToolAction.MEMOS -> showMessage("训练备忘录将在工具包阶段接入")
+                            OverflowToolAction.RM_CALCULATOR -> navController.navigate(FitnessRoutes.RM_CALCULATOR) { launchSingleTop = true }
+                            OverflowToolAction.MEMOS -> navController.navigate(FitnessRoutes.MEMOS) { launchSingleTop = true }
                         }
                     },
                 )
@@ -281,6 +285,26 @@ fun FitnessApp(
                     onBack = { navController.popBackStack() },
                 )
             }
+            composable(FitnessRoutes.HIIT_TIMER) {
+                HiitScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(FitnessRoutes.CARDIO_LOG) {
+                CardioScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(FitnessRoutes.RM_CALCULATOR) {
+                RmCalculatorScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(FitnessRoutes.MEMOS) {
+                MemoScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
     }
 
@@ -315,10 +339,10 @@ fun FitnessApp(
                                         showMessage("自由力量记录页将在训练流升级阶段接入")
                                     }
                                     QuickStartAction.CARDIO -> {
-                                        showMessage("有氧记录将在工具包阶段接入")
+                                        navController.navigate(FitnessRoutes.CARDIO_LOG) { launchSingleTop = true }
                                     }
                                     QuickStartAction.HIIT -> {
-                                        showMessage("HIIT 计时器将在工具包阶段接入")
+                                        navController.navigate(FitnessRoutes.HIIT_TIMER) { launchSingleTop = true }
                                     }
                                     QuickStartAction.REST_DAY -> {
                                         showMessage("已标记休息日入口（将在日历阶段持久化）")
