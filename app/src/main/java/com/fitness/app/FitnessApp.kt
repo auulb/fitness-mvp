@@ -117,47 +117,51 @@ fun FitnessApp(
         }
     }
 
+    val showBottomBar = showChrome || (activeWorkoutTracker != null && activeWorkout.isActive && !isInWorkoutSession)
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (activeWorkoutTracker != null && activeWorkout.isActive && !isInWorkoutSession) {
-                    ActiveWorkoutBar(
-                        activeState = activeWorkout,
-                        tracker = activeWorkoutTracker,
-                        onResume = {
-                            val planId = activeWorkout.planId
-                            val dayIndex = activeWorkout.dayIndex
-                            if (planId != null && planId > 0 && dayIndex != null && dayIndex > 0) {
-                                navController.navigate(FitnessRoutes.workoutSession(planId, dayIndex)) {
-                                    launchSingleTop = true
+            if (showBottomBar) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (activeWorkoutTracker != null && activeWorkout.isActive && !isInWorkoutSession) {
+                        ActiveWorkoutBar(
+                            activeState = activeWorkout,
+                            tracker = activeWorkoutTracker,
+                            onResume = {
+                                val planId = activeWorkout.planId
+                                val dayIndex = activeWorkout.dayIndex
+                                if (planId != null && planId > 0 && dayIndex != null && dayIndex > 0) {
+                                    navController.navigate(FitnessRoutes.workoutSession(planId, dayIndex)) {
+                                        launchSingleTop = true
+                                    }
+                                } else {
+                                    navController.navigate(FitnessRoutes.workoutSession(0, 0)) {
+                                        launchSingleTop = true
+                                    }
                                 }
-                            } else {
-                                navController.navigate(FitnessRoutes.workoutSession(0, 0)) {
-                                    launchSingleTop = true
+                            },
+                            onConfirmDiscard = {
+                                scope.launch {
+                                    workoutLoggerRepository?.deleteAllDrafts()
+                                    WorkoutNotificationTimer.cancel(context)
+                                    activeWorkoutTracker.clear()
+                                    showMessage("已放弃未完成的训练草稿")
                                 }
+                            },
+                        )
+                    }
+                    if (showChrome) {
+                        NavigationBar {
+                            AppNavigationSpec.bottomTabs.forEach { tab ->
+                                NavigationBarItem(
+                                    selected = currentBaseRoute == tab.route,
+                                    onClick = { navController.switchBottomTab(tab.route) },
+                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    label = { Text(tab.label) },
+                                )
                             }
-                        },
-                        onConfirmDiscard = {
-                            scope.launch {
-                                workoutLoggerRepository?.deleteAllDrafts()
-                                WorkoutNotificationTimer.cancel(context)
-                                activeWorkoutTracker.clear()
-                                showMessage("已放弃未完成的训练草稿")
-                            }
-                        },
-                    )
-                }
-                if (showChrome) {
-                    NavigationBar {
-                        AppNavigationSpec.bottomTabs.forEach { tab ->
-                            NavigationBarItem(
-                                selected = currentBaseRoute == tab.route,
-                                onClick = { navController.switchBottomTab(tab.route) },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) },
-                            )
                         }
                     }
                 }

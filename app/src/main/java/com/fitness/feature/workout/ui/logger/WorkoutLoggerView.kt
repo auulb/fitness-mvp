@@ -572,10 +572,46 @@ fun WorkoutLoggerView(
                 }
             } else {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (state.isDeleted) "本场训练已删除" else "正在准备训练记录...",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    when {
+                        state.isDeleted -> Text(
+                            "本场训练已删除",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        !state.isInitialized -> Text(
+                            "正在准备训练记录...",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        else -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 24.dp),
+                        ) {
+                            Text(
+                                "还没有添加动作",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "选择动作开始自由力量记录，支持多选与临时超级组",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(
+                                onClick = {
+                                    feedback()
+                                    scope.launch {
+                                        allActiveExercises = viewModel.loadAllActiveExercises()
+                                        showMultiSelectSheet = true
+                                    }
+                                },
+                                modifier = Modifier.testTag("logger_empty_add_exercises_button"),
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("添加动作", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
 
