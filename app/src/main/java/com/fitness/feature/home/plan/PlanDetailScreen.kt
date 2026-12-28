@@ -36,8 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.fitness.core.ui.theme.FitnessAccent
-import com.fitness.core.ui.theme.FitnessMaxAccent
 
 @Composable
 fun PlanDetailScreen(
@@ -70,7 +68,7 @@ fun PlanDetailScreen(
                         }
                         state.trialButtonText?.let { label ->
                             OutlinedButton(onClick = viewModel::onTrialDayClick, modifier = Modifier.fillMaxWidth()) {
-                                Text(label, color = if (state.isTrialAvailable) FitnessAccent else FitnessMaxAccent)
+                                Text(label, color = if (state.isTrialAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
                             }
                         }
                     }
@@ -97,10 +95,10 @@ fun PlanDetailScreen(
             if (plan != null) {
                 Text(plan.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TagChip(plan.goal, FitnessAccent)
+                    TagChip(plan.goal, MaterialTheme.colorScheme.primary)
                     TagChip(plan.location)
                     TagChip(plan.difficulty)
-                    if (!plan.isFree) TagChip("PRO", FitnessMaxAccent)
+                    if (!plan.isFree) TagChip("PRO", MaterialTheme.colorScheme.secondary)
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -123,7 +121,7 @@ fun PlanDetailScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(day.title, fontWeight = FontWeight.SemiBold)
                                     if (day.isLockedForTier) {
-                                        Icon(Icons.Filled.Lock, contentDescription = "已锁定", tint = FitnessMaxAccent, modifier = Modifier.height(16.dp))
+                                        Icon(Icons.Filled.Lock, contentDescription = "已锁定", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.height(16.dp))
                                     }
                                 }
                                 Icon(

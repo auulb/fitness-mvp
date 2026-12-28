@@ -39,7 +39,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitness.core.engine.AdaptiveGoal
 import com.fitness.core.engine.ExperienceLevel
-import com.fitness.core.ui.theme.FitnessMaxAccent
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -83,11 +82,11 @@ fun AdaptivePlanScreen(
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.Lock, contentDescription = "锁定", tint = FitnessMaxAccent)
+                        Icon(Icons.Filled.Lock, contentDescription = "锁定", tint = MaterialTheme.colorScheme.secondary)
                         Text(
                             if (state.cachedPlan != null) "Max 已到期 · 最近计划只读保留" else "Max 专属自适应私教",
                             fontWeight = FontWeight.Bold,
-                            color = FitnessMaxAccent,
+                            color = MaterialTheme.colorScheme.secondary,
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
@@ -183,11 +182,11 @@ fun AdaptivePlanScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(plan.goal.label + " · 周期计划", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                        Text("引擎: ${if (plan.engineTag == "rust") "Rust" else "Kotlin"}", style = MaterialTheme.typography.labelSmall, color = FitnessMaxAccent)
+                        Text("引擎: ${if (plan.engineTag == "rust") "Rust" else "Kotlin"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     Text(plan.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (state.isLocked) {
-                        Text("只读模式（Max 到期后仍可查看最近一份计划）", style = MaterialTheme.typography.labelSmall, color = FitnessMaxAccent)
+                        Text("只读模式（Max 到期后仍可查看最近一份计划）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
             }
@@ -263,7 +262,7 @@ fun AdaptivePlanScreen(
                         }
                     }
                     state.adjustmentReason?.let { reason ->
-                        Text(reason, color = FitnessMaxAccent, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(reason, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
